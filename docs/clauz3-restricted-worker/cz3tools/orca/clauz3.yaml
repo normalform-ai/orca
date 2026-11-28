@@ -1,0 +1,13 @@
+schema_version: 1
+name: orca
+title: Orca orchestration
+summary: >-
+  Report to an Orca coordinator (worker_done, question, escalation) with message-type contracts.
+description: |
+  Spike library: lets a restricted clauz3 worker inside Orca send orchestration mail
+  through `orca orchestration send`. Contracts limit message types and counts.
+requirements:
+  tools:
+    - name: orca
+      description: The Orca CLI of the hosting Orca app.
+      instructions: Run inside an Orca terminal so `orca` reaches the hosting runtime.
