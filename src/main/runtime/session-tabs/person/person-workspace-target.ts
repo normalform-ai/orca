@@ -9,6 +9,7 @@ import {
   personWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   callerTabPerson,
   homeTabListOf,
@@ -115,6 +116,15 @@ export function windowShowsPty(
   pty: Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined
 ): boolean {
   return !isPersonWorkspaceKey(pty?.worktreeId)
+}
+
+/** `windowShowsPty` by id as well: a teammate's terminal id names their own workspace, so it is
+ *  told apart before its record exists and after it is gone. */
+export function windowShowsPtyId(
+  ptyId: string,
+  pty: Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined
+): boolean {
+  return windowShowsPty(pty) && !isPersonWorkspaceKey(parsePtySessionId(ptyId).worktreeId)
 }
 
 /** Whether a caller hears of a tab list's events: the list their calls on its workspace land in. */

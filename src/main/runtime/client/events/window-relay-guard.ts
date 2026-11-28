@@ -2,6 +2,7 @@
 // shared agent's Home reaches it. Every notifier method and desktop channel has a row here, and one
 // without a row is refused, so a new relay cannot reach the window unread.
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type {
   RendererReply,
   RendererRequest,
@@ -248,4 +249,20 @@ export function guardDesktopSurface(
         ? raw.requestRenderer<T>(windowId, request)
         : Promise.reject(new Error('runtime_unavailable'))
   }
+}
+
+let rawPtyLists: WindowRelayLists | null = null
+
+/** The lists the terminal layer's raw sends read (`windowHearsPty`), set with the window's guard. */
+export function setWindowPtyRelayLists(lists: WindowRelayLists | null): void {
+  rawPtyLists = lists
+}
+
+/** Whether the owner's window hears a terminal's raw channels (`pty:*`: output, exit, its requests),
+ *  which the terminal layer sends it directly: never a teammate's. Without a runtime, the terminal's
+ *  id still names a teammate's own workspace. */
+export function windowHearsPty(ptyId: string): boolean {
+  return rawPtyLists
+    ? !rawPtyLists.heldPty(ptyId)
+    : !isPersonWorkspaceKey(parsePtySessionId(ptyId).worktreeId)
 }
