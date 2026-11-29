@@ -1,5 +1,7 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import type { AgentSessionModeSettings } from '../../../../shared/agent-launch/restricted/clauz3-restricted-launch'
+import { assertStructuredSpawnAllowed } from './clauz3-structured-launch-gate'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -42,6 +44,8 @@ export type StructuredAgentLaunchSources = {
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
+  /** This host's per-agent session modes, read at each spawn. */
+  resolveSessionModes?: () => AgentSessionModeSettings
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -269,6 +273,8 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
+    // Every structured start (create, resume, restore, bot, worker) resolves its launch here.
+    assertStructuredSpawnAllowed(sources.resolveSessionModes?.(), definition.agent)
     const resolved = await composedPart(
       definition,
       sources,
@@ -338,6 +344,9 @@ export function structuredAgentLaunchSources(
       ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
       : {}),
     logger: deps.logger,
+    ...(deps.agentSessionModeSettings
+      ? { resolveSessionModes: deps.agentSessionModeSettings }
+      : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),

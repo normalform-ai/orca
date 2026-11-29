@@ -1,0 +1,34 @@
+import {
+  clauz3StructuredLaunchRefusal,
+  type AgentSessionModeSettings
+} from '../../shared/agent-launch/restricted/clauz3-restricted-launch'
+import type { NativeChatDefaultSettings } from '../../shared/agent-launch/choices/structured-native-chat-launch-route'
+
+export type SessionModeSettingsSource = {
+  requireStore?: () => { getSettings(): AgentSessionModeSettings | null }
+}
+
+/** Why `agent` can't open as a chat on this host because it is clauz3-restricted, or null. */
+export function clauz3LaunchModeDetail(
+  runtime: SessionModeSettingsSource,
+  agent: string | undefined
+): string | null {
+  return agent && clauz3StructuredLaunchRefusal(runtime.requireStore?.().getSettings(), agent)
+    ? 'it runs as a restricted clauz3 session, which Orca starts only as a terminal agent'
+    : null
+}
+
+/** A paired client's chat default replaces the host's, but never the host's session modes: a
+ *  clauz3-restricted agent must not be routed to a structured session. */
+export function callerChatDefaultSettings(
+  host: AgentSessionModeSettings | null,
+  caller: { agent?: string; nativeChatDefault: boolean }
+): NativeChatDefaultSettings {
+  const agentSessionModes = host?.agentSessionModes
+  return {
+    ...(agentSessionModes ? { agentSessionModes } : {}),
+    ...(caller.agent === undefined
+      ? {}
+      : { nativeChatProviders: { [caller.agent]: caller.nativeChatDefault } })
+  }
+}

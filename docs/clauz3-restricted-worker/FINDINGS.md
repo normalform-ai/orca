@@ -76,14 +76,55 @@ inbox held exactly one `worker_done`.
    then runs `claude --strict-mcp-config --setting-sources "" --settings {disableAllHooks…}
    --restricted --tools "" --permission-mode dontAsk --allowedTools mcp__clauz3__* --append-system-prompt … -- <prompt>`.
 
+### Structured (native chat) launches: fail closed
+
+The demo on orca#3 found a **fail-open gap**. With Orca's default
+`agentDefaultSurface = chat`, `worker-start` and new agent tabs started Claude
+as a _structured_ native-chat session. That session runs Claude through Orca's
+own SDK transport and never reaches the pty spawn, so it skipped the wrapper.
+A restricted agent now fails closed on every structured path:
+
+| Launch path                                                                                                           | What happens with `claude = clauz3-restricted`                                                                                                            | Where                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A chat **default** (worker-start, new tab, bots picker, automations), including a paired client's own default         | Routed to a terminal agent, which is wrapped                                                                                                              | `nativeChatPreferenceFor` never prefers chat for a restricted agent; `readAgentLaunchModeSettings` keeps the host's modes when a client sends its own default |
+| An **explicit** chat request (`orca agent launch --surface chat`, a chat-only caller)                                 | Refused before any effect: "Claude can't open as a chat here because it runs as a restricted clauz3 session, which Orca starts only as a terminal agent." | `resolveAgentLaunchModeOnHost`                                                                                                                                |
+| Any structured **create** (tabs, agent launch, orchestration structured workers, bot chats, background chats)         | Refused with `structured_agent_session_unsupported` and the same reason, before any effect                                                                | `prepareStructuredAgentSessionCreateForWorktree`, which every structured create goes through                                                                  |
+| Any structured **spawn** (resume, restore, or a queued start of a chat that existed before the setting was turned on) | Refused with a pre-spawn error, so no process starts                                                                                                      | `composeStructuredLaunch`, which resolves every structured start (Claude, Codex, ACP agents)                                                                  |
+| Terminal launch with `launchAgent` (tabs, CLI, automations, terminal workers)                                         | Wrapped                                                                                                                                                   | the pty spawn choke points                                                                                                                                    |
+| Terminal spawn **without** `launchAgent` whose command runs `claude` (`terminal create --command claude`)             | Wrapped                                                                                                                                                   | `restrictedAgentOfCommand`                                                                                                                                    |
+| Terminal resume and restore (`claude --resume`, `-c`)                                                                 | Refused                                                                                                                                                   | the translator                                                                                                                                                |
+
+`src/main/runtime/agent-session/launch/clauz3-launch-paths.test.ts` has one row
+per path.
+
+Dev-build check, with `agentDefaultSurface = chat`:
+
+- `worker-start --agent claude` returned `mode: terminal`, and the launch went
+  through `clauz3 start`;
+- `agent launch --surface chat` was refused with the message above;
+- with the restriction turned off, the same request created a structured chat
+  (the control).
+
+The spawn refusal for an existing chat is covered by its unit test only.
+That chat could not be messaged from the CLI.
+
+**Limits.**
+
+- A structured session that is already **running** when the setting is turned
+  on keeps running until its agent stops; the refusal applies to its next start.
+- The setting is per host: a paired server reads its own profile, and the
+  setting is not one of the settings a client can edit on a host.
+- Someone typing `claude` at a plain shell prompt is not intercepted.
+
 ### What the patch is
 
-| File                                                             | Change                                                                                                                                                                                                                                                                                                                                                     |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/agent-launch/restricted/clauz3-restricted-launch.ts` | A pure translator from `claude …` to `clauz3 start claude --policy <stdlib:orca worker policy> …`. It keeps env-assignment prefixes, `--model`, and the prompt (`-- text` or `--prefill text`). It drops every other Claude flag and reports what it dropped. It refuses resume (`--resume`/`-c`), compound lines, non-claude commands and Windows shells. |
-| `src/main/ipc/pty/spawn/spawn-restricted-session-mode.ts`        | Applies the setting and **fails closed**: an unsupported agent or an unwrappable line throws instead of launching natively.                                                                                                                                                                                                                                |
-| `spawn.ts`, `spawn-run.ts`                                       | One line each, after `applyAgentLaunchPluginHook`.                                                                                                                                                                                                                                                                                                         |
-| `global-settings-base.ts`                                        | Composes `AgentSessionModeSettings`: optional `agentSessionModes?: Partial<Record<TuiAgent, 'native' \| 'clauz3-restricted'>>` (if absent, every agent stays native, so the default is off) and optional `clauz3Command` (pins a clauz3 build; if absent, `clauz3` on PATH).                                                                               |
+| File                                                                                                                                                                                                                                                                                         | Change                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/agent-launch/restricted/clauz3-restricted-launch.ts`                                                                                                                                                                                                                             | A pure translator from `claude …` to `clauz3 start claude --policy <stdlib:orca worker policy> …`. It keeps env-assignment prefixes, `--model`, and the prompt (`-- text` or `--prefill text`). It drops every other Claude flag and reports what it dropped. It refuses resume (`--resume`/`-c`), compound lines, non-claude commands and Windows shells. |
+| `src/main/ipc/pty/spawn/spawn-restricted-session-mode.ts`                                                                                                                                                                                                                                    | Applies the setting and **fails closed**: an unsupported agent or an unwrappable line throws instead of launching natively.                                                                                                                                                                                                                                |
+| `spawn.ts`, `spawn-run.ts`                                                                                                                                                                                                                                                                   | One line each, after `applyAgentLaunchPluginHook`.                                                                                                                                                                                                                                                                                                         |
+| `global-settings-base.ts`                                                                                                                                                                                                                                                                    | Composes `AgentSessionModeSettings`: optional `agentSessionModes?: Partial<Record<TuiAgent, 'native' \| 'clauz3-restricted'>>` (if absent, every agent stays native, so the default is off) and optional `clauz3Command` (pins a clauz3 build; if absent, `clauz3` on PATH).                                                                               |
+| `agent-launch-mode.ts`, `agent-launch-clauz3-restriction.ts`, `structured-native-chat-launch-route.ts`, `structured-agent-session-create.ts`, `structured-agent-launch-composition.ts`, `clauz3-structured-launch-gate.ts`, `structured-agent-setting-gates.ts`, `runtime-store-contract.ts` | The structured-session gates above.                                                                                                                                                                                                                                                                                                                        |
 
 ## What worked unchanged
 
@@ -205,6 +246,14 @@ inbox held exactly one `worker_done`.
     rewrite it. clauz3 fingerprints the selection at start, so changes only
     take effect after a restart, but approvers should refuse writes under
     `.clauz3/`.
+11. **Structured sessions bypassed the wrapper (fixed).** With the default
+    chat surface, a "restricted" Claude worker ran as a native chat with
+    native tools, which was fail-open. It is fixed as described in
+    [Structured launches](#structured-native-chat-launches-fail-closed):
+    defaults fall back to the terminal, explicit chat is refused, and creates
+    and spawns are refused. Restricting native chat itself (running a
+    structured session through clauz3) would need clauz3 to drive Claude over
+    Orca's SDK transport. Until then, restricted agents are terminal-only.
 
 ## Minimal hook set Orca would need upstream
 
@@ -216,6 +265,11 @@ So that clauz3 can be a plugin rather than a fork patch:
    restores and resumes, and can be undone by another plugin. The spike's
    `agentSessionModes` is this setting in its smallest form. Upstream would
    generalise it to `agentLaunchWrappers: {claude: {command: 'clauz3 start claude', promptFlag: '--prompt', resume: 'clauz3 resume {wrapperSessionId}'}}`.
+   It must cover **every surface**, not just the pty: structured chats, bots
+   and background chats start agents through a separate SDK transport. Until a
+   wrapper can drive that transport, a wrapped agent must be terminal-only.
+   Orca would also report it as unsupported in its structured create-support
+   probe, so pickers never offer chat for it.
 2. **Wrapper-reported session identity.** A way for the wrapper to tell Orca
    the agent's session id and transcript path, for example an `ORCA_*` side
    channel or a stdout marker Orca strips. This brings back `worker-read`,

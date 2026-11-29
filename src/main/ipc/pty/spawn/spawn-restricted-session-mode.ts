@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import {
   agentSessionMode,
   CLAUZ3_RESTRICTED_AGENTS,
+  restrictedAgentOfCommand,
   toClauz3RestrictedCommand,
   type AgentSessionModeSettings
 } from '../../../../shared/agent-launch/restricted/clauz3-restricted-launch'
@@ -22,7 +23,12 @@ export function applyRestrictedSessionMode<Args extends AgentSpawnArgs>(
   settings: AgentSessionModeSettings | undefined,
   platform: NodeJS.Platform = process.platform
 ): Args {
-  const { launchAgent, command } = args
+  const { command } = args
+  const shell = platform === 'win32' ? 'powershell' : 'posix'
+  // A spawn that names no agent (`terminal create --command claude`, a restore that lost its
+  // agent) still starts Claude when its command does.
+  const launchAgent =
+    args.launchAgent ?? (command ? restrictedAgentOfCommand(command, shell) : undefined)
   if (
     !launchAgent ||
     !command ||
@@ -33,11 +39,7 @@ export function applyRestrictedSessionMode<Args extends AgentSpawnArgs>(
   if (!CLAUZ3_RESTRICTED_AGENTS.includes(launchAgent)) {
     throw new Error(`clauz3 restricted sessions do not support ${launchAgent} yet`)
   }
-  const wrapped = toClauz3RestrictedCommand(
-    command,
-    platform === 'win32' ? 'powershell' : 'posix',
-    settings?.clauz3Command || undefined
-  )
+  const wrapped = toClauz3RestrictedCommand(command, shell, settings?.clauz3Command || undefined)
   if (!wrapped.ok) {
     throw new Error(`clauz3 restricted session refused: ${wrapped.error}`)
   }
