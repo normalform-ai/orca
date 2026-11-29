@@ -44,6 +44,7 @@ import {
 import { startLazyFolderRepoGitUpgradeWatch } from '../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 import { scheduleMainWindowAutoUpdaterSetup } from '../updater/lifecycle/main-window-updater'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
+import { registerClauz3ApprovalWindow } from '../clauz3/clauz3-approval-window'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
@@ -178,6 +179,7 @@ export async function attachMainWindowServices(
     hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
   })
   registerRuntimeWindowLifecycle(mainWindow, runtime)
+  registerClauz3ApprovalWindow(mainWindow)
 
   installPluginDesktopFrameServices(mainWindow, store)
   const allowedPermissions = new Set(['media', 'fullscreen', 'pointerLock'])

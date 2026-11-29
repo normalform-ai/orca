@@ -24,7 +24,7 @@ export async function spawnPtyFromRuntimeController(
     state: ctx,
     prepare: async () => {
       ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-      ctx.args = applyRestrictedSessionMode(ctx.args, deps.getSettings?.())
+      ctx.args = await applyRestrictedSessionMode(ctx.args, deps.getSettings?.())
       await prepareRuntimePtySpawn(ctx)
       await buildRuntimePtySpawnOptions(ctx)
     },

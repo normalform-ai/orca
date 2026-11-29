@@ -213,6 +213,7 @@
 2 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/claude/transcripts/claude-transcript-catch-up.ts
 1 src/main/claude/transcripts/claude-transcript-recovery.ts
+1 src/main/clauz3/clauz3-launch-handoff.ts # once per restricted clauz3 launch: O_NONBLOCK opens of a just-made FIFO return at once; the fd must go to net.Socket, which a FileHandle cannot hand over
 12 src/main/cli/appimage/appimage-copy-pre-extraction.ts
 29 src/main/cli/appimage/appimage-extracted-root.ts
 5 src/main/cli/appimage/appimage-extraction-pruning.ts
@@ -638,6 +639,7 @@
 1 src/main/ipc/pty/register-headless-runtime.ts
 1 src/main/ipc/pty/spawn/spawn-begin.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
+1 src/main/ipc/pty/spawn/spawn-restricted-session-mode.ts # once per restricted clauz3 launch: see clauz3-launch-handoff.ts
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 2 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
 2 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot

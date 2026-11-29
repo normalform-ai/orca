@@ -50,7 +50,7 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       }
       if (!ctx.earlyStablePaneOwner) {
         ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-        ctx.args = applyRestrictedSessionMode(ctx.args, deps.getSettings?.())
+        ctx.args = await applyRestrictedSessionMode(ctx.args, deps.getSettings?.())
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)
