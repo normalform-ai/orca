@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { agentSessionMode, toClauz3RestrictedCommand } from './clauz3-restricted-launch'
+import {
+  agentSessionMode,
+  CLAUZ3_WORKER_POLICY,
+  toClauz3RestrictedCommand
+} from './clauz3-restricted-launch'
 import { applyRestrictedSessionMode } from '../../../main/ipc/pty/spawn/spawn-restricted-session-mode'
+
+const START = `clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
 
 describe('toClauz3RestrictedCommand', () => {
   it.each([
-    ['claude', 'clauz3 start claude'],
-    ["claude --model opus -- 'hi there'", "clauz3 start claude --model opus --prompt 'hi there'"],
-    ['claude --model=sonnet', 'clauz3 start claude --model sonnet'],
-    ["claude --prefill 'draft it'", "clauz3 start claude --prompt 'draft it'"],
+    ['claude', START],
+    ["claude --model opus -- 'hi there'", `${START} --model opus --prompt 'hi there'`],
+    ['claude --model=sonnet', `${START} --model sonnet`],
+    ["claude --prefill 'draft it'", `${START} --prompt 'draft it'`],
     [
       'claude --permission-mode acceptEdits --settings \'{"a":1}\' --dangerously-skip-permissions -- go',
-      'clauz3 start claude --prompt go'
+      `${START} --prompt go`
     ],
-    ["FOO='a b' claude", "FOO='a b' clauz3 start claude"],
-    ['/opt/bin/claude -- "it\'s"', "clauz3 start claude --prompt 'it'\"'\"'s'"]
+    ["FOO='a b' claude", `FOO='a b' ${START}`],
+    ['/opt/bin/claude -- "it\'s"', `${START} --prompt 'it'"'"'s'`]
   ])('%s', (input, expected) => {
     const result = toClauz3RestrictedCommand(input, 'posix')
     expect(result.ok && result.command).toBe(expected)
@@ -40,6 +46,13 @@ describe('toClauz3RestrictedCommand', () => {
     expect(!result.ok && result.error).toMatch(error)
   })
 
+  it('starts a pinned clauz3 build', () => {
+    const result = toClauz3RestrictedCommand('claude', 'posix', '/opt/clauz3-pr/.venv/bin/clauz3')
+    expect(result.ok && result.command).toBe(
+      `/opt/clauz3-pr/.venv/bin/clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
+    )
+  })
+
   it('refuses Windows shells', () => {
     expect(toClauz3RestrictedCommand('claude', 'powershell').ok).toBe(false)
   })
@@ -59,9 +72,17 @@ describe('applyRestrictedSessionMode', () => {
     const args = { launchAgent: 'claude' as const, command: 'claude -- task', worktreeId: 'w' }
     expect(applyRestrictedSessionMode(args, restricted, 'darwin')).toEqual({
       launchAgent: 'claude',
-      command: 'clauz3 start claude --prompt task',
+      command: `${START} --prompt task`,
       worktreeId: 'w'
     })
+  })
+
+  it('uses the pinned clauz3 command setting', () => {
+    const args = { launchAgent: 'claude' as const, command: 'claude' }
+    const pinned = { ...restricted, clauz3Command: '/pin/clauz3' }
+    expect(applyRestrictedSessionMode(args, pinned, 'darwin').command).toBe(
+      `/pin/clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
+    )
   })
 
   it('leaves plain shells alone', () => {

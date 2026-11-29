@@ -16,7 +16,19 @@ export type AgentSessionMode = 'native' | 'clauz3-restricted'
 export type AgentSessionModeSettings = {
   /** Per-agent session mode; absent means native for every agent. */
   agentSessionModes?: Partial<Record<TuiAgent, AgentSessionMode>>
+  /** The clauz3 executable restricted sessions start; absent means `clauz3` on PATH. Lets a host
+   *  pin a clauz3 build (for example an unmerged branch's venv) without changing the global install. */
+  clauz3Command?: string
 }
+
+/**
+ * Approval policy every restricted worker starts with, relative to its worktree. stdlib:orca
+ * ships it: it auto-approves routine mail to the worker's own coordinator (worker_done, status,
+ * questions) and nothing else. It proves things only about the layers it names (orca, git,
+ * filesystem); a repo that selects more layers must add a `no_*` clause for each. A missing file
+ * stops `clauz3 start`, so a repo without stdlib:orca fails closed.
+ */
+export const CLAUZ3_WORKER_POLICY = '.clauz3/cz3tools/orca/worker-approval-policy.json'
 
 export const CLAUZ3_RESTRICTED_AGENTS: readonly TuiAgent[] = ['claude']
 
@@ -60,10 +72,11 @@ function flagName(token: string): string {
  * Rewrite an Orca `claude …` launch line as `clauz3 start claude …`. Only the model and the
  * first prompt (`-- <text>` or `--prefill <text>`) carry over: clauz3 owns tools, permissions,
  * settings, hooks, MCP servers and the session id, so every other Claude flag is dropped and
- * reported in `dropped`. Leading tokens before `claude` (env prefixes) are kept.
+ * reported in `dropped`. Leading tokens before `claude` (env prefixes) are kept. Every session
+ * starts with {@link CLAUZ3_WORKER_POLICY}.
  *
  * >>> toClauz3RestrictedCommand("claude --model opus -- 'hi'", 'posix')
- * { ok: true, command: 'clauz3 start claude --model opus --prompt hi', dropped: [] }
+ * { ok: true, command: 'clauz3 start claude --policy .clauz3/cz3tools/orca/worker-approval-policy.json --model opus --prompt hi', dropped: [] }
  */
 export function toClauz3RestrictedCommand(
   command: string,
@@ -120,6 +133,8 @@ export function toClauz3RestrictedCommand(
     clauz3Command,
     'start',
     'claude',
+    '--policy',
+    CLAUZ3_WORKER_POLICY,
     ...(model ? ['--model', model] : []),
     ...(prompt ? ['--prompt', prompt] : [])
   ]
