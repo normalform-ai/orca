@@ -33,7 +33,11 @@ export function applyRestrictedSessionMode<Args extends AgentSpawnArgs>(
   if (!CLAUZ3_RESTRICTED_AGENTS.includes(launchAgent)) {
     throw new Error(`clauz3 restricted sessions do not support ${launchAgent} yet`)
   }
-  const wrapped = toClauz3RestrictedCommand(command, platform === 'win32' ? 'powershell' : 'posix')
+  const wrapped = toClauz3RestrictedCommand(
+    command,
+    platform === 'win32' ? 'powershell' : 'posix',
+    settings?.clauz3Command || undefined
+  )
   if (!wrapped.ok) {
     throw new Error(`clauz3 restricted session refused: ${wrapped.error}`)
   }

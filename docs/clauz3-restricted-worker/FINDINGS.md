@@ -1,14 +1,24 @@
 # Spike: an Orca worker as a restricted clauz3 session
 
 Phase 0 spike, 2026-11-28. Branch `cmungall/clauz3-restricted-worker` on
-normalform-ai/orca, based on upstream `stablyai/orca` main `0ac67a2e8a`.
+normalform-ai/orca, rebased onto upstream `stablyai/orca` main `ca2f6c1b289`.
+The worker protocol uses `stdlib:orca` from clauz3
+[PR #61](https://github.com/normalform-ai/clauz3/pull/61), pinned to its branch
+`cmungall/build-stdlib-orca` (`a2de494`) until it merges.
 
 **Result: it works.** An `orca orchestration worker-start --agent claude` worker
 started as `clauz3 start claude`, with Claude's native tools off. It wrote a file
 and committed it through one proved program. It then sent `worker_done` through a
 second proved program. A person approved both in clauz3's web approval page. The
-coordinator saw `state=succeeded stage=settled`. The whole run took 2 min 40 s,
-including two approvals by hand.
+coordinator saw `state=succeeded stage=settled`. The first run (spike library)
+took 2 min 40 s and needed two approvals by hand.
+
+**Re-run with `stdlib:orca`.** The worker starts with stdlib:orca's
+`worker-approval-policy.json`. It wrote and committed `hello2.txt` through one
+program a person approved. It then sent `worker_done` through a second program,
+which the policy auto-approved ("routine Orca worker mail"). The coordinator saw
+`state=succeeded` 68 s after `worker-start`, after a single click, and its
+inbox held exactly one `worker_done`.
 
 ## How it was tested
 
@@ -19,9 +29,14 @@ including two approvals by hand.
 - The setting was turned on in the dev profile only, through the dev renderer
   (CDP): `window.api.settings.set({agentSessionModes: {claude: 'clauz3-restricted'}})`.
   There is no settings UI for it yet.
-- The scratch repo `toy-repo` had `stdlib:filesystem`, `stdlib:git` and the
-  spike `cz3tools/orca` library ([`cz3tools/orca`](cz3tools/orca)) installed and
-  committed under `.clauz3/`.
+- The scratch repo `toy-repo` had `stdlib:filesystem`, `stdlib:git` and
+  `stdlib:orca` installed and committed under `.clauz3/`. stdlib:orca was
+  installed with #61's clauz3 (`uv sync` in a worktree of that branch).
+- Workers ran #61's clauz3, not the globally installed one. The dev profile set
+  `clauz3Command` to that venv's `.venv/bin/clauz3` (CDP:
+  `window.api.settings.set({clauz3Command: '<venv>/bin/clauz3'})`), so the
+  global `clauz3` install was untouched. Once #61 merges and is released, drop
+  the setting and use `clauz3` on PATH.
 - The coordinator was a plain shell terminal in the dev app
   (`orca-dev terminal create`). Orchestration was driven from the dev CLI with
   `--from <that terminal>` and the hosting Orca's `ORCA_*` variables unset:
@@ -29,11 +44,11 @@ including two approvals by hand.
   ```sh
   orca-dev orchestration worker-start --from term_<coordinator> \
     --spec "Toy task: create hello.txt … commit … report worker_done." \
-    --agent claude --repo path:<toy-repo> --worktree new-top-level --name cz3-toy-1
+    --agent claude --repo path:<toy-repo> --worktree new-top-level --name cz3-toy-2
   ```
 
 - Approvals were made in Chrome on clauz3's `/ui` page.
-- Unit tests: `vitest run src/shared/agent-launch/restricted/` (19 pass).
+- Unit tests: `vitest run src/shared/agent-launch/restricted/` (21 pass).
   `pnpm typecheck:node` is clean.
 
 ## The exact launch path
@@ -52,7 +67,9 @@ including two approvals by hand.
 4. **The patch:** right after that hook, `applyRestrictedSessionMode` rewrites
    the command when `settings.agentSessionModes[agent] === 'clauz3-restricted'`.
    - Observed input: `claude --dangerously-skip-permissions -- '<preamble+task>'`.
-   - Output: `clauz3 start claude --prompt '<preamble+task>'`.
+   - Output: `<clauz3Command or clauz3> start claude --policy .clauz3/cz3tools/orca/worker-approval-policy.json --prompt '<preamble+task>'`.
+   - The policy path is relative to the worker's worktree. If the file is
+     missing, `clauz3 start` stops, so a repo without stdlib:orca fails closed.
    - It runs after plugins, so a plugin cannot undo it.
 5. `clauz3 start claude` checks the MCP bridge and starts the approval service on
    a random localhost port. It opens the approval page in the default browser,
@@ -61,12 +78,12 @@ including two approvals by hand.
 
 ### What the patch is
 
-| File                                                             | Change                                                                                                                                                                                                                                                                                                                |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/agent-launch/restricted/clauz3-restricted-launch.ts` | A pure translator from `claude …` to `clauz3 start claude …`. It keeps env-assignment prefixes, `--model`, and the prompt (`-- text` or `--prefill text`). It drops every other Claude flag and reports what it dropped. It refuses resume (`--resume`/`-c`), compound lines, non-claude commands and Windows shells. |
-| `src/main/ipc/pty/spawn/spawn-restricted-session-mode.ts`        | Applies the setting and **fails closed**: an unsupported agent or an unwrappable line throws instead of launching natively.                                                                                                                                                                                           |
-| `spawn.ts`, `spawn-run.ts`                                       | One line each, after `applyAgentLaunchPluginHook`.                                                                                                                                                                                                                                                                    |
-| `global-settings-base.ts`                                        | Composes `AgentSessionModeSettings`: optional `agentSessionModes?: Partial<Record<TuiAgent, 'native' \| 'clauz3-restricted'>>`. If absent, every agent stays native, so the default is off.                                                                                                                           |
+| File                                                             | Change                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/agent-launch/restricted/clauz3-restricted-launch.ts` | A pure translator from `claude …` to `clauz3 start claude --policy <stdlib:orca worker policy> …`. It keeps env-assignment prefixes, `--model`, and the prompt (`-- text` or `--prefill text`). It drops every other Claude flag and reports what it dropped. It refuses resume (`--resume`/`-c`), compound lines, non-claude commands and Windows shells. |
+| `src/main/ipc/pty/spawn/spawn-restricted-session-mode.ts`        | Applies the setting and **fails closed**: an unsupported agent or an unwrappable line throws instead of launching natively.                                                                                                                                                                                                                                |
+| `spawn.ts`, `spawn-run.ts`                                       | One line each, after `applyAgentLaunchPluginHook`.                                                                                                                                                                                                                                                                                                         |
+| `global-settings-base.ts`                                        | Composes `AgentSessionModeSettings`: optional `agentSessionModes?: Partial<Record<TuiAgent, 'native' \| 'clauz3-restricted'>>` (if absent, every agent stays native, so the default is off) and optional `clauz3Command` (pins a clauz3 build; if absent, `clauz3` on PATH).                                                                               |
 
 ## What worked unchanged
 
@@ -81,12 +98,16 @@ including two approvals by hand.
   clauz3 tells you to commit installed libraries. The worker committed through
   `stdlib:git` with `only_subcommands([add, commit, log])`, `only_in(<worktree>)`
   and `no_push()`.
-- **The orca CLI from inside a program.** The trusted `send` effect runs
-  `orca orchestration send …`. The effect body inherits the pty's environment,
-  so `orca` on PATH reached the dev runtime and the caller identity resolved.
-  With no prompting, the agent found the library through `mcp__clauz3__tools`
-  and stated `only_types(["worker_done"])`, `only_dispatch("ctx_…")` and
-  `sends_at_most(1)`.
+- **The orca CLI from inside a program.** stdlib:orca's effects run `orca …`
+  from the program runner, which inherits the pty's environment. So `orca` on
+  PATH reached the dev runtime, and Orca's identity variables reached the
+  runner. `ORCA_TERMINAL_HANDLE` was present at every hop: the pty, `clauz3
+  start`, `claude` and the `clauz3.sessions.tools` MCP bridge. Nothing in the
+  launch path strips it, and the patch must keep it that way.
+  `ORCA_AGENT_SESSION_ID` is **not** set for terminal-mode workers (Orca's
+  preamble names them by terminal handle). stdlib:orca's check that the task
+  is this worker's own therefore matched on `assignee_handle`, its documented
+  fallback.
 
 ## What broke or needs adapting
 
@@ -103,17 +124,38 @@ including two approvals by hand.
 
    This must be fixed before anything beyond a spike.
 
-2. **The worker protocol needs a trusted library.** With no Bash, the worker
-   cannot run `orca orchestration send/ask/check/reply`. The spike library
-   `cz3tools/orca` (`send` plus `only_types`, `only_dispatch`, `sends_at_most`)
-   covers `worker_done`, `question`, `escalation` and `status`. It still needs:
-   - `ask`, which blocks for an answer, so it needs a long effect timeout;
-   - `check` and `inbox --peek` for read-only mail;
-   - `task-update`.
-
-   **Every report needs a human approval** unless an approval policy
-   auto-approves `only_types(["worker_done","status"]) ∧ only_dispatch(<own>)`.
-   That policy is the obvious next step, and it should become `stdlib:orca`.
+2. **The worker protocol goes through `stdlib:orca` (clauz3 #61).** With no
+   Bash, the worker cannot run `orca orchestration send/ask/reply` itself.
+   - **Effects.** stdlib:orca provides `worker_done(task_id, dispatch_id,
+     outcome, subject, summary)`, `report_to_coordinator`, `ask_coordinator`,
+     `reply_to_coordinator` and `read_task`. The spike's own copy of the
+     library is gone.
+   - **Recipient checks.** No effect names a recipient. Each body first checks
+     with `dispatch-show` that the task and dispatch are assigned to this
+     worker, so mail can only go to its own coordinator.
+   - **Guarantees.** A finishing program states `orca.only_to_coordinator()`,
+     `orca.only_task(T, D)` and `orca.protocol_messages_at_most(n)`. In the
+     re-run the agent wrote exactly that (with n = 1) without being told,
+     adding `no_dispatch()`, `no_questions()` and `no_inspection()`.
+   - **Auto-approved mail.** Orca now starts every restricted worker with
+     `--policy .clauz3/cz3tools/orca/worker-approval-policy.json`. It
+     auto-approves routine mail (at most three messages to its own
+     coordinator, never `merge_ready`, no dispatch, denial or inspection) when
+     the program does no git or filesystem work. `worker_done` no longer needs
+     a click. Anything that touches files, git or other workers still goes to
+     a person.
+   - **The policy only covers orca, git and filesystem.** It proves things only
+     about the layers it names. A repo that selects any other layer (`gh`,
+     `web_fetch`, …) must copy the file and add a `no_*` clause for every
+     effect of that layer. Otherwise a program that pairs `worker_done` with,
+     say, a merge is auto-approved too. The toy repo selects exactly those
+     three, so the shipped file was used unchanged.
+   - **Still missing:** a read-only `check`/`inbox --peek` for a worker's own
+     mail, and `task-update`. `ask_coordinator` returns immediately and relies
+     on Orca waking the worker with the answer; this re-run did not exercise
+     it.
+   - **Pinned.** Until #61 merges, the toy repo's layer and the clauz3 that
+     runs it come from #61's branch.
 
 3. **Transcripts and status hooks are gone.** clauz3 runs Claude with
    `--setting-sources ""` and `disableAllHooks`. Orca's Claude status and
@@ -156,7 +198,8 @@ including two approvals by hand.
    globally and selected, before a repo is put in restricted mode.
 9. **Proofs are not the bottleneck.** A proof takes a few seconds. Each effect
    batch waits for a person. The agent batched the write, add, commit and log
-   into one program, so the toy needed two approvals in total.
+   into one program. With the worker policy, routine mail is auto-approved, so
+   the toy needed one approval and finished in 68 s.
 10. **Trusted code lives in the worktree.** The `.clauz3/cz3tools` layer sits in
     the agent's worktree. A filesystem program the person approves could
     rewrite it. clauz3 fingerprints the selection at start, so changes only
@@ -186,8 +229,11 @@ So that clauz3 can be a plugin rather than a fork patch:
    worker parked on an out-of-band approval shows as _needs you_, not _working_.
    It would also give coordinators a typed "awaiting external approval" state
    instead of reading the TUI.
-5. _(Already enough.)_ Running `orca orchestration send` from a trusted effect
-   works, because the effect inherits the terminal's `ORCA_*` environment.
+5. _(Already enough.)_ Running `orca orchestration …` from a trusted effect
+   works, because the effect inherits the terminal's `ORCA_*` environment. A
+   wrapper must keep `ORCA_TERMINAL_HANDLE` (and `ORCA_AGENT_SESSION_ID` where
+   Orca sets it) in the runner env. If Orca set `ORCA_AGENT_SESSION_ID` for
+   terminal-mode workers too, stdlib:orca would not need the handle fallback.
 
 ## Build notes
 
