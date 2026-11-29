@@ -22,13 +22,14 @@ export type AgentSessionModeSettings = {
 }
 
 /**
- * Approval policy every restricted worker starts with, relative to its worktree. stdlib:orca
- * ships it: it auto-approves routine mail to the worker's own coordinator (worker_done, status,
- * questions) and nothing else. It proves things only about the layers it names (orca, git,
- * filesystem); a repo that selects more layers must add a `no_*` clause for each. A missing file
- * stops `clauz3 start`, so a repo without stdlib:orca fails closed.
+ * Approval policy every restricted worker starts with, relative to its worktree. The agents/orca
+ * library (normalform-ai/clauz3-tools-agents) ships it: it auto-approves routine mail to the
+ * worker's own coordinator (worker_done, status, questions) and nothing else. It proves things
+ * only about the layers it names (agents/core, agents/orca, git, filesystem); a repo that selects
+ * more layers must add a `no_*` clause for each. A missing file stops `clauz3 start`, so a repo
+ * without the agents/orca library fails closed.
  */
-export const CLAUZ3_WORKER_POLICY = '.clauz3/cz3tools/orca/worker-approval-policy.json'
+export const CLAUZ3_WORKER_POLICY = '.clauz3/cz3tools/agents/orca/worker-approval-policy.json'
 
 export const CLAUZ3_RESTRICTED_AGENTS: readonly TuiAgent[] = ['claude']
 
@@ -76,7 +77,7 @@ function flagName(token: string): string {
  * starts with {@link CLAUZ3_WORKER_POLICY}.
  *
  * >>> toClauz3RestrictedCommand("claude --model opus -- 'hi'", 'posix')
- * { ok: true, command: 'clauz3 start claude --policy .clauz3/cz3tools/orca/worker-approval-policy.json --model opus --prompt hi', dropped: [] }
+ * { ok: true, command: 'clauz3 start claude --policy .clauz3/cz3tools/agents/orca/worker-approval-policy.json --model opus --prompt hi', dropped: [] }
  */
 export function toClauz3RestrictedCommand(
   command: string,
