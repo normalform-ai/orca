@@ -4,7 +4,10 @@
  * Claude. One row per launch path, so a new path added without a decision fails review here.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { applyRestrictedSessionMode } from '../../../ipc/pty/spawn/spawn-restricted-session-mode'
+import {
+  applyRestrictedSessionMode,
+  type RestrictedSessionLaunchDeps
+} from '../../../ipc/pty/spawn/spawn-restricted-session-mode'
 import { CLAUZ3_WORKER_POLICY } from '../../../../shared/agent-launch/restricted/clauz3-restricted-launch'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
@@ -22,6 +25,17 @@ import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-
 
 const RESTRICTED = { agentSessionModes: { claude: 'clauz3-restricted' as const } }
 const WRAPPED = `clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
+const PIPE = "3>'/private/tmp/orca-clauz3-x/approver-key'"
+// The approver-key handoff, faked: no FIFO, and a key that never arrives registers nothing.
+const HANDOFF: RestrictedSessionLaunchDeps = {
+  prepareHandoff: async () => ({
+    startArgs: ['--no-browser', '--approver-key-fd', '3'],
+    redirect: PIPE,
+    registration: new Promise(() => {})
+  }),
+  registerSession: () => {},
+  reportHandoffFailure: () => {}
+}
 
 describe('terminal (PTY) launch paths are wrapped', () => {
   // Window tabs, `orca terminal create --agent`, automations, orchestration terminal workers and
@@ -33,23 +47,29 @@ describe('terminal (PTY) launch paths are wrapped', () => {
       "claude --dangerously-skip-permissions -- 'brief'"
     ],
     ['draft launch (--prefill)', "claude --prefill 'draft'"]
-  ])('%s', (_path, command) => {
-    const result = applyRestrictedSessionMode(
+  ])('%s', async (_path, command) => {
+    const result = await applyRestrictedSessionMode(
       { launchAgent: 'claude' as const, command },
       RESTRICTED,
-      'darwin'
+      'darwin',
+      HANDOFF
     )
     expect(result.command.startsWith(WRAPPED)).toBe(true)
   })
 
-  it('a spawn that names no agent but runs claude (terminal create --command claude)', () => {
-    const result = applyRestrictedSessionMode({ command: 'claude -- hi' }, RESTRICTED, 'darwin')
-    expect(result.command).toBe(`${WRAPPED} --prompt hi`)
+  it('a spawn that names no agent but runs claude (terminal create --command claude)', async () => {
+    const result = await applyRestrictedSessionMode(
+      { command: 'claude -- hi' },
+      RESTRICTED,
+      'darwin',
+      HANDOFF
+    )
+    expect(result.command).toBe(`${WRAPPED} --no-browser --approver-key-fd 3 --prompt hi ${PIPE}`)
   })
 
-  it('a plain shell is left alone', () => {
+  it('a plain shell is left alone', async () => {
     const args = { command: 'zsh -l' }
-    expect(applyRestrictedSessionMode(args, RESTRICTED, 'darwin')).toBe(args)
+    expect(await applyRestrictedSessionMode(args, RESTRICTED, 'darwin', HANDOFF)).toBe(args)
   })
 })
 
@@ -63,8 +83,10 @@ describe('terminal resume and restore refuse', () => {
     ],
     ['continue', { launchAgent: 'claude' as const, command: 'claude -c' }],
     ['restore that lost its agent', { command: 'claude --resume abc' }]
-  ])('%s', (_path, args) => {
-    expect(() => applyRestrictedSessionMode(args, RESTRICTED, 'darwin')).toThrow(/clauz3 resume/)
+  ])('%s', async (_path, args) => {
+    await expect(applyRestrictedSessionMode(args, RESTRICTED, 'darwin', HANDOFF)).rejects.toThrow(
+      /clauz3 resume/
+    )
   })
 })
 

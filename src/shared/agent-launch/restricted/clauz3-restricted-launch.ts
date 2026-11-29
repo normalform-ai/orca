@@ -74,15 +74,14 @@ function flagName(token: string): string {
  * first prompt (`-- <text>` or `--prefill <text>`) carry over: clauz3 owns tools, permissions,
  * settings, hooks, MCP servers and the session id, so every other Claude flag is dropped and
  * reported in `dropped`. Leading tokens before `claude` (env prefixes) are kept. Every session
- * starts with {@link CLAUZ3_WORKER_POLICY}.
- *
- * >>> toClauz3RestrictedCommand("claude --model opus -- 'hi'", 'posix')
- * { ok: true, command: 'clauz3 start claude --policy .clauz3/cz3tools/agents/orca/worker-approval-policy.json --model opus --prompt hi', dropped: [] }
+ * starts with {@link CLAUZ3_WORKER_POLICY}. `startArgs` are Orca's own `clauz3 start` options
+ * (the approver-key handoff).
  */
 export function toClauz3RestrictedCommand(
   command: string,
   shell: AgentStartupShell,
-  clauz3Command = 'clauz3'
+  clauz3Command = 'clauz3',
+  startArgs: readonly string[] = []
 ): Clauz3LaunchResult {
   if (shell !== 'posix') {
     return { ok: false, error: 'clauz3 restricted sessions support macOS and Linux only' }
@@ -136,6 +135,7 @@ export function toClauz3RestrictedCommand(
     'claude',
     '--policy',
     CLAUZ3_WORKER_POLICY,
+    ...startArgs,
     ...(model ? ['--model', model] : []),
     ...(prompt ? ['--prompt', prompt] : [])
   ]

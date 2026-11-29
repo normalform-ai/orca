@@ -4,7 +4,10 @@ import {
   CLAUZ3_WORKER_POLICY,
   toClauz3RestrictedCommand
 } from './clauz3-restricted-launch'
-import { applyRestrictedSessionMode } from '../../../main/ipc/pty/spawn/spawn-restricted-session-mode'
+import {
+  applyRestrictedSessionMode,
+  type RestrictedSessionLaunchDeps
+} from '../../../main/ipc/pty/spawn/spawn-restricted-session-mode'
 
 const START = `clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
 
@@ -60,50 +63,116 @@ describe('toClauz3RestrictedCommand', () => {
 
 describe('applyRestrictedSessionMode', () => {
   const restricted = { agentSessionModes: { claude: 'clauz3-restricted' as const } }
+  const KEY = 'handed-approver-key'
+  const PIPE = "3>'/private/tmp/orca-clauz3-x/approver-key'"
+  const HANDOFF = '--no-browser --approver-key-fd 3'
 
-  it('defaults to native', () => {
+  function recordingDeps(handed: Promise<{ origin: string; key: string }>) {
+    const registered: unknown[] = []
+    const failures: unknown[] = []
+    const deps: RestrictedSessionLaunchDeps = {
+      prepareHandoff: async (args, agent) => ({
+        startArgs: ['--no-browser', '--approver-key-fd', '3'],
+        redirect: PIPE,
+        registration: handed.then(({ origin, key }) => ({
+          origin,
+          decisionToken: key,
+          worktreeId: args.worktreeId ?? null,
+          paneKey: null,
+          agent
+        }))
+      }),
+      registerSession: (registration) => registered.push(registration),
+      reportHandoffFailure: (error) => failures.push(error)
+    }
+    return { deps, registered, failures }
+  }
+
+  it('defaults to native', async () => {
     expect(agentSessionMode(undefined, 'claude')).toBe('native')
     const args = { launchAgent: 'claude' as const, command: 'claude' }
-    expect(applyRestrictedSessionMode(args, undefined, 'darwin')).toBe(args)
-    expect(applyRestrictedSessionMode(args, { agentSessionModes: {} }, 'darwin')).toBe(args)
+    expect(await applyRestrictedSessionMode(args, undefined, 'darwin')).toBe(args)
+    expect(await applyRestrictedSessionMode(args, { agentSessionModes: {} }, 'darwin')).toBe(args)
   })
 
-  it('wraps a restricted agent', () => {
-    const args = { launchAgent: 'claude' as const, command: 'claude -- task', worktreeId: 'w' }
-    expect(applyRestrictedSessionMode(args, restricted, 'darwin')).toEqual({
+  it('wraps a restricted agent; the key arrives only through the pipe, never in env or argv', async () => {
+    const { deps, registered } = recordingDeps(
+      Promise.resolve({ origin: 'http://127.0.0.1:41234', key: KEY })
+    )
+    const args = {
+      launchAgent: 'claude' as const,
+      command: 'claude -- task',
+      worktreeId: 'w',
+      env: { ORCA_PANE_KEY: 'k' }
+    }
+    const wrapped = await applyRestrictedSessionMode(args, restricted, 'darwin', deps)
+    expect(wrapped).toEqual({
       launchAgent: 'claude',
-      command: `${START} --prompt task`,
-      worktreeId: 'w'
+      command: `${START} ${HANDOFF} --prompt task ${PIPE}`,
+      worktreeId: 'w',
+      env: { ORCA_PANE_KEY: 'k' }
     })
+    expect(JSON.stringify(wrapped)).not.toContain(KEY)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(registered).toEqual([
+      {
+        origin: 'http://127.0.0.1:41234',
+        decisionToken: KEY,
+        worktreeId: 'w',
+        paneKey: null,
+        agent: 'claude'
+      }
+    ])
   })
 
-  it('uses the pinned clauz3 command setting', () => {
+  it('uses the pinned clauz3 command setting', async () => {
+    const { deps } = recordingDeps(new Promise(() => {}))
     const args = { launchAgent: 'claude' as const, command: 'claude' }
     const pinned = { ...restricted, clauz3Command: '/pin/clauz3' }
-    expect(applyRestrictedSessionMode(args, pinned, 'darwin').command).toBe(
-      `/pin/clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
+    expect((await applyRestrictedSessionMode(args, pinned, 'darwin', deps)).command).toBe(
+      `/pin/clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY} ${HANDOFF} ${PIPE}`
     )
   })
 
-  it('leaves plain shells alone', () => {
-    const args = { command: 'ls' }
-    expect(applyRestrictedSessionMode(args, restricted, 'darwin')).toBe(args)
+  it('registers nothing when the key never arrives', async () => {
+    const { deps, registered, failures } = recordingDeps(
+      Promise.reject(new Error('clauz3 did not hand over its approver key'))
+    )
+    await applyRestrictedSessionMode(
+      { launchAgent: 'claude', command: 'claude' },
+      restricted,
+      'darwin',
+      deps
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(registered).toHaveLength(0)
+    expect(failures).toHaveLength(1)
   })
 
-  it('fails closed for unsupported agents and lines', () => {
-    expect(() =>
+  it('leaves plain shells alone', async () => {
+    const args = { command: 'ls' }
+    expect(await applyRestrictedSessionMode(args, restricted, 'darwin')).toBe(args)
+  })
+
+  it('fails closed for unsupported agents and lines, registering nothing', async () => {
+    const { deps, registered } = recordingDeps(new Promise(() => {}))
+    await expect(
       applyRestrictedSessionMode(
         { launchAgent: 'codex', command: 'codex' },
         { agentSessionModes: { codex: 'clauz3-restricted' } },
-        'darwin'
+        'darwin',
+        deps
       )
-    ).toThrow(/do not support codex/)
-    expect(() =>
+    ).rejects.toThrow(/do not support codex/)
+    await expect(
       applyRestrictedSessionMode(
         { launchAgent: 'claude', command: 'claude --resume x' },
         restricted,
-        'darwin'
+        'darwin',
+        deps
       )
-    ).toThrow(/refused/)
+    ).rejects.toThrow(/refused/)
+    expect(registered).toHaveLength(0)
   })
 })
