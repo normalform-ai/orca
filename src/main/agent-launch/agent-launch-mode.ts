@@ -17,6 +17,11 @@ import {
   type StructuredNativeChatBlocker
 } from '../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import {
+  callerChatDefaultSettings,
+  clauz3LaunchModeDetail,
+  type SessionModeSettingsSource
+} from './agent-launch-clauz3-restriction'
 import type { StructuredAgentCreateSupportReason } from '../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
@@ -33,10 +38,7 @@ import {
   type AgentLaunchModeVocabulary,
   type ChatPreference
 } from './agent-launch-mode-wording'
-import {
-  withWslHostChatRecovery,
-  type WslHostChatSettingsSource
-} from './agent-launch-wsl-host-recovery'
+import { withWslHostChatRecovery } from './agent-launch-wsl-host-recovery'
 
 export type { AgentLaunchModeVocabulary }
 
@@ -175,7 +177,7 @@ export function decideAgentLaunchMode(args: {
 export type { AgentLaunchSupportPlace }
 
 export async function resolveAgentLaunchModeOnHost(
-  runtime: CreateSupportRuntime & WslHostChatSettingsSource,
+  runtime: CreateSupportRuntime & SessionModeSettingsSource,
   receipt: AgentLaunchModeReceipt,
   place: AgentLaunchSupportPlace | undefined,
   agent: TuiAgent | undefined,
@@ -184,6 +186,18 @@ export async function resolveAgentLaunchModeOnHost(
 ): Promise<AgentLaunchModeReceipt> {
   if (receipt.mode !== 'structured' || !place) {
     return receipt
+  }
+  // Refused at create too; named here so an explicit chat request says why before any effect.
+  const restricted = clauz3LaunchModeDetail(runtime, agent)
+  if (restricted) {
+    return unavailableLaunchMode(
+      'structured_unsupported_on_host',
+      vocabulary,
+      chatPreferenceOf(receipt),
+      context && { ...context, agent },
+      true,
+      restricted
+    )
   }
   if (context && launchCwdRelation(context) !== 'root') {
     return unavailableLaunchMode(
@@ -305,15 +319,14 @@ export function readAgentLaunchModeSettings(
   runtime: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
   caller?: { agent?: string; nativeChatDefault?: boolean }
 ): AgentLaunchModeSettings | null {
-  if (caller?.nativeChatDefault !== undefined) {
-    return caller.agent === undefined
-      ? {}
-      : { nativeChatProviders: { [caller.agent]: caller.nativeChatDefault } }
-  }
+  let host: AgentLaunchModeSettings | null
   try {
-    return runtime.requireStore().getSettings()
+    host = runtime.requireStore().getSettings()
   } catch (error) {
     console.warn('[agent-launch] could not resolve chat preference', error)
-    return null
+    host = null
   }
+  return caller?.nativeChatDefault !== undefined
+    ? callerChatDefaultSettings(host, { ...caller, nativeChatDefault: caller.nativeChatDefault })
+    : host
 }

@@ -159,6 +159,34 @@ function quoteWord(word: string, shell: AgentStartupShell): string {
     : quoteStartupArg(word, shell)
 }
 
+/** The agent a PTY command starts when its spawn names none: a `claude` line is still Claude. */
+export function restrictedAgentOfCommand(
+  command: string,
+  shell: AgentStartupShell
+): TuiAgent | undefined {
+  const parsed = tokenizeStartupCommand(command, shell)
+  return parsed.ok && findClaudeExecutableIndex(parsed.tokens, shell) !== -1 ? 'claude' : undefined
+}
+
+/**
+ * Why a structured (native chat) session of `agent` must not start, or null when it may.
+ * Structured sessions run the agent through Orca's own SDK transport, outside clauz3, so a
+ * restricted agent refuses them until native-chat restriction exists: creates, resumes,
+ * restores, bots and structured workers alike. Callers that only prefer chat fall back to a
+ * terminal agent, which the PTY wrapper restricts.
+ */
+export function clauz3StructuredLaunchRefusal(
+  settings: AgentSessionModeSettings | null | undefined,
+  agent: string
+): string | null {
+  const modes: Partial<Record<string, AgentSessionMode>> | undefined = settings?.agentSessionModes
+  return modes?.[agent] === 'clauz3-restricted'
+    ? `${agent} runs as a restricted clauz3 session, which Orca starts only as a terminal agent. ` +
+        'Structured chat sessions of it are refused until clauz3 can restrict native chat; ' +
+        'launch it as a terminal agent instead.'
+    : null
+}
+
 export function agentSessionMode(
   modes: Partial<Record<TuiAgent, AgentSessionMode>> | undefined,
   agent: TuiAgent
