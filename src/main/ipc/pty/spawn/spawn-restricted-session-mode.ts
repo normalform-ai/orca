@@ -76,7 +76,7 @@ export async function applyRestrictedSessionMode<Args extends AgentSpawnArgs>(
   const wrapped = toClauz3RestrictedCommand(
     command,
     shell,
-    // The pinned build must support --approver-key-fd (normalform-ai/clauz3#62).
+    // Needs clauz3 main (8468da1+), which has --approver-key-fd (normalform-ai/clauz3#62).
     settings?.clauz3Command || undefined,
     handoff.startArgs
   )
