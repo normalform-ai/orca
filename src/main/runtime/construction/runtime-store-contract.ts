@@ -181,6 +181,8 @@ export type RuntimeStore = {
     agentDefaultSurface?: GlobalSettings['agentDefaultSurface']
     agentDefaultSurfaceChosen?: GlobalSettings['agentDefaultSurfaceChosen']
     nativeChatProviders?: GlobalSettings['nativeChatProviders']
+    /** clauz3-restricted agents refuse structured sessions; see clauz3-structured-launch-gate. */
+    agentSessionModes?: GlobalSettings['agentSessionModes']
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
     antigravityServerAutoUpdateEnabled?: GlobalSettings['antigravityServerAutoUpdateEnabled']
     antigravityGoogleSignIn?: GlobalSettings['antigravityGoogleSignIn']

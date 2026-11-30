@@ -6,6 +6,7 @@ import { stopReplacedPaneOwner } from '../pane/pane-owner-replacement'
 import { keepAbsentBindingForSwap } from './spawn-absent-binding-swap'
 import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
+import { applyRestrictedSessionMode } from '../spawn/spawn-restricted-session-mode'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
 import { preparePtyIpcSpawnPreflight } from './spawn-preflight'
 import { assemblePtyIpcSpawnEnv } from './spawn-env'
@@ -49,6 +50,7 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       }
       if (!ctx.earlyStablePaneOwner) {
         ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        ctx.args = await applyRestrictedSessionMode(ctx.args, deps.getSettings?.())
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)

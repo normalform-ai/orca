@@ -14,6 +14,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { Clauz3ApprovalBadge } from '../../../clauz3/Clauz3ApprovalBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const LazyAutoNameFailedIndicator = lazyWithRetry(
@@ -158,7 +159,10 @@ export const CARD_IDENTITY_PARTS = {
     />
   )),
   NotificationsMuted: part([], (_props, _children, { worktree }) => (
-    <WorktreeCardNotificationsMutedBadge worktreeId={worktree.id} />
+    <>
+      <Clauz3ApprovalBadge worktreeId={worktree.id} />
+      <WorktreeCardNotificationsMutedBadge worktreeId={worktree.id} />
+    </>
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

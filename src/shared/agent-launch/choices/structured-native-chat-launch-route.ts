@@ -11,9 +11,13 @@ import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '.
 import type { AgentDefaultSurface } from '../../native-chat/settings/native-chat-appearance-settings'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { WorkspaceLaunchKind } from '../contracts/workspace-launch-kind'
+import {
+  clauz3StructuredLaunchRefusal,
+  type AgentSessionModeSettings
+} from '../restricted/clauz3-restricted-launch'
 
 /** Keyed by agent id so host-registered agents outside `TuiAgent` read the same preference. */
-export type NativeChatDefaultSettings = {
+export type NativeChatDefaultSettings = AgentSessionModeSettings & {
   agentDefaultSurface?: AgentDefaultSurface
   nativeChatProviders?: Readonly<Partial<Record<string, boolean>>>
 }
@@ -54,11 +58,16 @@ export type StructuredNativeChatSupportInput = {
   hostStructuredAgents?: readonly string[]
 }
 
-/** An explicit per-agent choice wins over the global default surface. */
+/** An explicit per-agent choice wins over the global default surface. A clauz3-restricted agent
+ *  never prefers chat: its structured sessions are refused, so defaults fall back to the terminal
+ *  agent the restricted wrapper starts. */
 export function nativeChatPreferenceFor(
   settings: NativeChatDefaultSettings | null | undefined,
   agent: string
 ): boolean {
+  if (clauz3StructuredLaunchRefusal(settings, agent)) {
+    return false
+  }
   const override = settings?.nativeChatProviders?.[agent]
   return typeof override === 'boolean' ? override : settings?.agentDefaultSurface === 'chat'
 }

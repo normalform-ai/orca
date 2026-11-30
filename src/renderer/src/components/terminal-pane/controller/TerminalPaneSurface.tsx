@@ -28,6 +28,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useTranslate } from '@/i18n/use-translate'
+import { Clauz3ApprovalPanePortals } from '../../clauz3/Clauz3ApprovalPaneDock'
 
 const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
 
@@ -185,6 +186,13 @@ export function TerminalPaneSurface({
         tabId={tabId}
       />
       <TerminalPaneProcessExitPortals controller={controller} />
+      <Clauz3ApprovalPanePortals
+        worktreeId={worktreeId}
+        tabId={tabId}
+        panes={managedPanes}
+        activePaneId={activePane?.id ?? null}
+        isActive={isActive}
+      />
       <TerminalPaneSshReconnectPortals controller={controller} />
       {daemonActions.pending && <DaemonActionDialog api={daemonActions} />}
       <TerminalPaneLazyOverlays
