@@ -17,7 +17,7 @@ export type AgentSessionModeSettings = {
   /** Per-agent session mode; absent means native for every agent. */
   agentSessionModes?: Partial<Record<TuiAgent, AgentSessionMode>>
   /** The clauz3 executable restricted sessions start; absent means `clauz3` on PATH. Lets a host
-   *  pin a clauz3 build (for example an unmerged branch's venv) without changing the global install. */
+   *  pin a clauz3 build (for example a venv built from clauz3 main) without changing the global install. */
   clauz3Command?: string
 }
 

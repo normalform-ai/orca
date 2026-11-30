@@ -1,18 +1,21 @@
 # Spike: an Orca worker as a restricted clauz3 session
 
 Phase 0 spike, 2026-11-28. Branch `cmungall/clauz3-restricted-worker` on
-normalform-ai/orca, rebased onto upstream `stablyai/orca` main `fb359681dba`.
+normalform-ai/orca, rebased onto upstream `stablyai/orca` main `be4d21c0c94`.
 
-**Pinned dependencies, until they merge:**
+**Dependencies (all merged, nothing pinned to a PR branch):**
 
+- **clauz3 core:** clauz3 `main` (`8468da1` or later). It has
+  [clauz3#61](https://github.com/normalform-ai/clauz3/pull/61) (the Delegate
+  event and fixed domain-policy notices) and
+  [clauz3#62](https://github.com/normalform-ai/clauz3/pull/62) (`--no-browser`
+  and `--approver-key-fd`, used by orca#3). The earlier `stdlib:orca` moved out
+  of clauz3 into the agents library.
 - **Orca library:** the worker protocol uses the agents/orca library
   (`cz3tools.agents.orca`, with `cz3tools.agents.core`) from
-  [normalform-ai/clauz3-tools-agents#1](https://github.com/normalform-ai/clauz3-tools-agents/pull/1),
-  branch `cmungall/orca-library` (`dbf48a4`).
-- **clauz3 core:** comes from [clauz3#61](https://github.com/normalform-ai/clauz3/pull/61),
-  branch `cmungall/build-stdlib-orca` (`7419473`). That PR is now core-only: the
-  Delegate event and fixed domain-policy notices. The earlier `stdlib:orca`
-  moved out of clauz3 into the agents library.
+  [normalform-ai/clauz3-tools-agents](https://github.com/normalform-ai/clauz3-tools-agents)
+  `main` (#1 and #2 merged), installed with
+  `clauz3 install gh:normalform-ai/clauz3-tools-agents`.
 
 **Result: it works.** An `orca orchestration worker-start --agent claude` worker
 started as `clauz3 start claude`, with Claude's native tools off. It wrote a file
@@ -30,6 +33,17 @@ program, which the policy auto-approved ("routine Orca worker mail").
   after `worker-start`.
 - **agents/orca (clauz3-tools-agents#1 plus core-only #61), 2026-11-29:**
   `state=succeeded` 85 s after `worker-start`.
+- **Everything from main (clauz3 `8468da1`, clauz3-tools-agents main),
+  2026-11-29**, with orca#3's panel and `agentDefaultSurface = chat`:
+  `worker-start` returned `mode: terminal`. The agent first put the write, the
+  commit and `worker_done` into one program; that card was rejected in the
+  panel with a note asking for two programs. The write-and-commit program was
+  approved with `⌘↩`, the `worker_done`-only program was auto-approved, and the
+  coordinator received `worker_done` with outcome `succeeded` (task
+  `completed`) about 4 min after `worker-start`. While the worker waited on
+  the first card, Orca also sent the coordinator a "Worker stopped without
+  reporting" escalation, because a turn parked on `awaiting_approval` looks
+  finished to Orca (finding 4).
 
 Both runs needed one click and left exactly one `worker_done` in the
 coordinator's inbox. The latest run also used Orca's default
@@ -44,25 +58,31 @@ coordinator's inbox. The latest run also used Orca's default
 - The setting was turned on in the dev profile only, through the dev renderer
   (CDP): `window.api.settings.set({agentSessionModes: {claude: 'clauz3-restricted'}})`.
   There is no settings UI for it yet.
-- The scratch repo `toy-repo` was set up with #61's clauz3 (`uv sync` in a
-  worktree of that branch):
+- The scratch repo `toy-repo` was set up with clauz3 main:
 
   ```sh
-  clauz3 install gh:normalform-ai/clauz3-tools-agents@cmungall/orca-library   # agents/core + agents/orca
+  clauz3 install gh:normalform-ai/clauz3-tools-agents   # agents/core + agents/orca, from main
   clauz3 install stdlib:git
   clauz3 install stdlib:filesystem
   git add .clauz3 && git commit -m "clauz3 layers"
   ```
 
   clauz3-tools-agents is private, so the `gh:` install needs GitHub
-  credentials (the local `gh`/git login was enough here). After it merges, the
-  `@cmungall/orca-library` ref goes.
+  credentials (the local `gh`/git login was enough here).
 
-- Workers ran #61's clauz3, not the globally installed one. The dev profile set
-  `clauz3Command` to that venv's `.venv/bin/clauz3` (CDP:
-  `window.api.settings.set({clauz3Command: '<venv>/bin/clauz3'})`), so the
-  global `clauz3` install was untouched. Once #61 merges and is released, drop
-  the setting and use `clauz3` on PATH.
+- Workers ran clauz3 main, not the globally installed build (which predates
+  #61 and #62). The dev profile set `clauz3Command` to a venv built from main
+  (CDP: `window.api.settings.set({clauz3Command: '<venv>/bin/clauz3'})`), so the
+  global `clauz3` install was untouched:
+
+  ```sh
+  uv venv c3main
+  VIRTUAL_ENV=$PWD/c3main uv pip install "clauz3 @ git+https://github.com/normalform-ai/clauz3@main"
+  ```
+
+  With a release of main on PATH (`uv tool install git+https://github.com/normalform-ai/clauz3`),
+  leave `clauz3Command` unset.
+
 - The coordinator was a plain shell terminal in the dev app
   (`orca-dev terminal create`). Orchestration was driven from the dev CLI with
   `--from <that terminal>` and the hosting Orca's `ORCA_*` variables unset:
@@ -189,10 +209,13 @@ That chat could not be messaged from the CLI.
    - Or Orca passes an operator-held `CLAUZ3_DOT_DECISION_TOKEN` the agent
      cannot read.
 
-   This must be fixed before anything beyond a spike.
+   This must be fixed before anything beyond a spike. **Fixed upstream:**
+   clauz3#62 (merged) adds `--no-browser` and `--approver-key-fd`, and orca#3
+   launches with them, so the key goes to Orca's main process over a pipe and
+   is never printed.
 
 2. **The worker protocol goes through the agents/orca library
-   (clauz3-tools-agents#1).** With no Bash, the worker cannot run `orca
+   (clauz3-tools-agents).** With no Bash, the worker cannot run `orca
    orchestration send/ask/reply` itself.
    - **Where it lives.** It was briefly `stdlib:orca` inside clauz3 #61; it now
      lives in `normalform-ai/clauz3-tools-agents` as `cz3tools.agents.orca`.
@@ -230,9 +253,8 @@ That chat could not be messaged from the CLI.
      mail, and `task-update`. `ask_coordinator` returns immediately and relies
      on Orca waking the worker with the answer; this re-run did not exercise
      it.
-   - **Pinned.** Until they merge, the library comes from
-     clauz3-tools-agents#1 and the clauz3 core that runs it from #61's
-     branch.
+   - **Merged.** The library comes from clauz3-tools-agents main and the
+     clauz3 core that runs it from clauz3 main.
 
 3. **Transcripts and status hooks are gone.** clauz3 runs Claude with
    `--setting-sources ""` and `disableAllHooks`. Orca's Claude status and
