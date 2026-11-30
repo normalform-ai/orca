@@ -40,10 +40,10 @@ never in an environment variable, argv, the pty, scrollback, or a file (clauz3 w
 when the key is handed off). The launch line carries only the FIFO's path. A one-line pipe write is
 atomic and reaches exactly one reader: when main reads the line, no other process has the key; if
 it never arrives (an old clauz3 without `--approver-key-fd`, or a failed start), Orca never
-registers the session, so nothing in Orca can approve for it. This needs clauz3 with #62. Until it
-merges, install that branch, e.g.
-`uv tool install git+https://github.com/normalform-ai/clauz3@cmungall/approver-key-handoff`, or
-pin a build with the `clauz3Command` setting (from orca#2).
+registers the session, so nothing in Orca can approve for it. This needs clauz3 main (`8468da1` or
+later, which has #62), e.g. `uv tool install git+https://github.com/normalform-ai/clauz3`, or a venv
+built from main pinned with the `clauz3Command` setting (from orca#2) when the global install is
+older.
 
 Remaining boundary, from clauz3 #62's own threat model: clauz3's service child still receives the
 decision and signing keys through its environment, which same-user processes can read. That is
@@ -60,16 +60,23 @@ clauz3's follow-up, not part of the Orca hand-off.
 
 ## Screenshots
 
-**Combined worker demo** (isolated dev build, clauz3 with core-only #61 + #62 merged in a scratch
-venv and pinned with `clauz3Command`, the agents/orca and agents/core libraries from
-clauz3-tools-agents installed in the repo, `agentDefaultSurface` left at its default `chat`). `orca orchestration
-worker-start --agent claude` fell back from chat to a restricted terminal worker (orca#2); its
-write-and-commit program reached the panel 37 s later and was approved with `⌘↩` (key via
-`--approver-key-fd`); its `worker_done` was auto-approved by agents/orca's
-`worker-approval-policy.json`; the coordinator received one `worker_done` with outcome succeeded
-72 s after `worker-start`, after one click.
+**Combined worker demo** (isolated dev build, everything from main: clauz3 `8468da1` in a venv
+built from main and pinned with `clauz3Command`; agents/orca and agents/core installed with
+`clauz3 install gh:normalform-ai/clauz3-tools-agents`; `agentDefaultSurface` set to `chat`).
+`orca orchestration worker-start --agent claude` fell back from chat to a restricted terminal
+worker (orca#2). The agent first bundled write, commit and `worker_done` into one program; that
+card was rejected in the panel with a note asking for two programs. The write-and-commit card was
+approved with `⌘↩` (key via `--approver-key-fd`, never printed: the worker's scrollback has no
+`login?key=`), the `worker_done`-only program was auto-approved by agents/orca's
+`worker-approval-policy.json`, and the coordinator received one `worker_done` with outcome
+`succeeded` (task `completed`) about 4 min after `worker-start`.
 
 ![worker demo](worker-demo.gif)
+![worker waiting](13-main-waiting.png)
+![worker done](14-main-done.png)
+
+Earlier run (clauz3 PR branches merged in a scratch venv, one click, 72 s):
+
 ![worker waiting](11-agents-orca-waiting.png)
 ![worker done](12-agents-orca-done.png)
 
