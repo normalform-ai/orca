@@ -23,6 +23,7 @@ export function structuredAgentLaunchSources(
     ...(deps.agentSessionModeSettings
       ? { resolveSessionModes: deps.agentSessionModeSettings }
       : {}),
+    ...(deps.structuredSessionBefore ? { sessionBefore: deps.structuredSessionBefore } : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),

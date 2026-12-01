@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
 import { registerClauz3ApprovalWindow } from '../../clauz3/clauz3-approval-window'
+import { registerClauz3BotWindow } from '../../clauz3/clauz3-bot-window'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
@@ -151,6 +152,7 @@ async function installMainWindowCoreServices(
   automations.start()
   // The clauz3 approval panel's IPC answers only this window's own top-level document.
   registerClauz3ApprovalWindow(window)
+  registerClauz3BotWindow(window, () => store.getBots())
   await attachMainWindowServices(
     window,
     store,

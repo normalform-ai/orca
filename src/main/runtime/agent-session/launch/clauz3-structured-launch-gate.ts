@@ -18,13 +18,15 @@ export function assertStructuredCreateAllowed(
   }
 }
 
-/** Refuse spawning a structured session's agent: the backstop for resumes, restores and queued
- *  starts of chats that existed before the agent was restricted. Proves no process started. */
+/** Refuse spawning a structured session's agent that nothing can restrict: the backstop for
+ *  resumes, restores and queued starts, and for a host without `agent.session.before`
+ *  (`canRestrictChat` false). Proves no process started. */
 export function assertStructuredSpawnAllowed(
   settings: AgentSessionModeSettings | null | undefined,
-  agent: string
+  agent: string,
+  canRestrictChat = false
 ): void {
-  const refusal = clauz3StructuredLaunchRefusal(settings, agent)
+  const refusal = clauz3StructuredLaunchRefusal(settings, agent, canRestrictChat)
   if (refusal) {
     throw new AgentSessionPreSpawnError(new Error(refusal), {
       reason: 'launchPreparationFailed',

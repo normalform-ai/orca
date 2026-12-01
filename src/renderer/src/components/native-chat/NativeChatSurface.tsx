@@ -14,6 +14,7 @@ import {
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
+import { Clauz3ChatApprovalDock } from '../clauz3/Clauz3ApprovalPaneDock'
 import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNotesHost'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
@@ -23,6 +24,7 @@ export function NativeChatSurface({
   working,
   children,
   className,
+  clauz3PaneKey,
   ...dataAttributes
 }: {
   surface: NativeChatSurfaceState
@@ -30,6 +32,8 @@ export function NativeChatSurface({
   children: ReactNode
   /** Extra root classes, e.g. the size container a structured chat's worker dock measures. */
   className?: string
+  /** A visible chat's pane: its clauz3 approval cards dock over it. */
+  clauz3PaneKey?: string | null
 } & Record<`data-${string}`, string | undefined>): React.JSX.Element {
   const {
     rootRef,
@@ -77,6 +81,7 @@ export function NativeChatSurface({
       </SyntaxColorSchemeContext.Provider>
 
       {menu}
+      {clauz3PaneKey ? <Clauz3ChatApprovalDock paneKey={clauz3PaneKey} /> : null}
       <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />
       <NativeChatVideoNotesHost root={rootRef} />
     </div>
