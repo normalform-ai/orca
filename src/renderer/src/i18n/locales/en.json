@@ -31704,6 +31704,15 @@
       "next": "Next",
       "collapse": "Collapse approvals",
       "savedToast": "clauz3 decision saved."
+    },
+    "bots": {
+      "restricted": "Restricted clauz3 session",
+      "group": "clauz3",
+      "footOn": "The next chat start runs without a shell or file tools: every action is a proved program. Reads are approved by policy; anything else waits for you. Its folder needs {{libraries}} installed.",
+      "footOff": "Off: the bot runs with its normal tools. On, its chat can act only through clauz3 programs you or its policy approve.",
+      "claudeOnly": "Only Claude bots can run restricted.",
+      "enforced": "Enforced",
+      "advisory": "Advisory"
     }
   }
 }

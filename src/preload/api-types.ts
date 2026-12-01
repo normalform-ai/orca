@@ -67,6 +67,7 @@ import type { BotChangesApi } from './api/bot-changes-api'
 import type { GoogleSetupApi } from './api/google-setup-api'
 import type { SlackHandOffApi } from './api/slack-hand-off-api'
 import type { Clauz3ApprovalsApi } from './api/clauz3-approvals-api'
+import type { Clauz3BotsApi } from './api/clauz3-bots-api'
 import type { AvatarGenerationApi } from '../shared/avatar-generation/avatar-generation-contract'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh/ssh-api'
@@ -154,6 +155,7 @@ export type PreloadApi = {
   googleSetup: GoogleSetupApi
   slackHandOff: SlackHandOffApi
   clauz3Approvals: Clauz3ApprovalsApi
+  clauz3Bots: Clauz3BotsApi
   avatarGeneration: AvatarGenerationApi
   skills: SkillsApi
   pet: PetApi

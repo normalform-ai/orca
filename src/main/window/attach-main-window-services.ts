@@ -45,6 +45,7 @@ import { startLazyFolderRepoGitUpgradeWatch } from '../ipc/worktrees/listing/laz
 import { scheduleMainWindowAutoUpdaterSetup } from '../updater/lifecycle/main-window-updater'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { registerClauz3ApprovalWindow } from '../clauz3/clauz3-approval-window'
+import { registerClauz3BotWindow } from '../clauz3/clauz3-bot-window'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
@@ -180,6 +181,7 @@ export async function attachMainWindowServices(
   })
   registerRuntimeWindowLifecycle(mainWindow, runtime)
   registerClauz3ApprovalWindow(mainWindow)
+  registerClauz3BotWindow(mainWindow, () => store.getBots())
 
   installPluginDesktopFrameServices(mainWindow, store)
   const allowedPermissions = new Set(['media', 'fullscreen', 'pointerLock'])

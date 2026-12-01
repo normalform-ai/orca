@@ -2,6 +2,12 @@
 
 import type { AgentSessionModeSettings } from '../../../../shared/agent-launch/restricted/clauz3-restricted-launch'
 import { assertStructuredSpawnAllowed } from './clauz3-structured-launch-gate'
+import {
+  structuredSessionRefusal,
+  structuredSessionRestriction,
+  type StructuredSessionBefore,
+  type StructuredSessionRestriction
+} from './structured-session-before'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -15,14 +21,12 @@ import { isNativeLocalLocation } from '../../../../shared/execution-host/executi
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
-import {
-  createNativeChatVisualsDelivery,
-  type NativeChatVisualsLaunch,
-  type PrepareNativeChatVisuals
+import type {
+  NativeChatVisualsLaunch,
+  PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
-import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
   sealStructuredSessionChild,
   STRUCTURED_CHILD_ENV_TO_DELETE
@@ -43,6 +47,9 @@ export type StructuredAgentLaunchSources = {
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   /** This host's per-agent session modes, read at each spawn. */
   resolveSessionModes?: () => AgentSessionModeSettings
+  /** `agent.session.before`: whether each start runs natively, restricted, or not at all. Absent,
+   *  a restricted agent's structured starts are all refused. */
+  sessionBefore?: StructuredSessionBefore
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -105,6 +112,10 @@ export type StructuredAgentLaunchBasis = {
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
    *  turn tools off refuses every request and stops the run at its first tool call. */
   toolFree: boolean
+  /** `agent.session.before` restricted this start: the part must replace the agent's tool surface
+   *  with the restriction's and return `restricted: true`, or the launch is refused. It gets no
+   *  tool servers, visuals or linked skills. */
+  restriction: StructuredSessionRestriction | null
 }
 
 export type StructuredLaunchRequest = {
@@ -127,6 +138,8 @@ export type StructuredAgentLaunchPart<L> = {
   cliRuntimeCommand?: string
   /** Added to the commands' environment (`SealedStructuredSessionChild.commandEnv`); the seal's identity wins. */
   commandEnv?: Readonly<Record<string, string>>
+  /** The part applied `basis.restriction`. */
+  restricted?: true
 }
 
 /** An agent's own part of a launch; it sees the session, never the spawn token. */
@@ -211,6 +224,13 @@ async function composedPart<L>(
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
   const toolFree = toolFreeSession(readOnly)
+  const restriction = await structuredSessionRestriction(sources.sessionBefore, {
+    agent: definition.agent,
+    record,
+    readOnly
+  })
+  // A restricted session's only tools are the restriction's: none of Orca's own reach it.
+  const bare = readOnly !== null || restriction !== null
   const basis: StructuredAgentLaunchBasis = {
     record,
     launchDirectory,
@@ -219,7 +239,7 @@ async function composedPart<L>(
     environment: () => environments.agent(),
     // A read-only session gets no visuals folder, which is a place it could write.
     visuals: once(async () =>
-      readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
+      bare ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
     // A launch asks once; the section is the first call's.
     instructions: (() => {
@@ -238,7 +258,7 @@ async function composedPart<L>(
     // A read-only session gets none: Look around keeps every tool off.
     toolServers: once(async (relays: boolean = false) => {
       const tools =
-        readOnly || !sources.resolveToolServers
+        bare || !sources.resolveToolServers
           ? SessionMcpTools.none
           : await sources.resolveToolServers(record, await launchDirectory(), relays && mayFront)
       // An agent given a daemon start's tool front may only run under that start.
@@ -246,7 +266,7 @@ async function composedPart<L>(
       return tools
     }),
     linkedSkills: once(async () =>
-      toolFree
+      toolFree || restriction
         ? NO_LINKED_SKILLS
         : ((await sources.resolveLinkedSkills?.(record)) ?? NO_LINKED_SKILLS)
     ),
@@ -264,12 +284,18 @@ async function composedPart<L>(
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,
-    toolFree
+    toolFree,
+    restriction
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
   await sources.prepareLaunch?.(record, await launchDirectory())
   const composed = await part(basis, identity)
+  if (restriction && composed.restricted !== true) {
+    throw structuredSessionRefusal(
+      `${definition.agent} chats can't run as a restricted clauz3 session yet, so this one is refused.`
+    )
+  }
   return {
     ...composed,
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
@@ -285,7 +311,12 @@ export function composeStructuredLaunch<L>(
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
     // Every structured start (create, resume, restore, bot, worker) resolves its launch here.
-    assertStructuredSpawnAllowed(sources.resolveSessionModes?.(), definition.agent)
+    // Without `agent.session.before`, nothing can restrict it, so a restricted agent refuses.
+    assertStructuredSpawnAllowed(
+      sources.resolveSessionModes?.(),
+      definition.agent,
+      sources.sessionBefore !== undefined
+    )
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode)
     admittedRecord(definition, sources.store, identity.sessionId)
@@ -325,47 +356,4 @@ export function composeStructuredLaunchRead<L>(
   }
 }
 
-/** The shared launch inputs of the runtime an agent's adapter is built in. */
-export function structuredAgentLaunchSources(
-  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'environment'>
-): StructuredAgentLaunchSources {
-  const { deps } = context
-  return {
-    store: context.store,
-    resolveWorkspacePath: deps.resolveWorkspacePath,
-    resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
-    resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
-    refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
-    ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
-    ...(deps.agentSessionModeSettings
-      ? { resolveSessionModes: deps.agentSessionModeSettings }
-      : {}),
-    ...(deps.resolveAgentCommandSettings
-      ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-      : {}),
-    ...(deps.resolveSessionInstructions
-      ? { resolveInstructions: deps.resolveSessionInstructions }
-      : {}),
-    ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
-    ...(deps.resolveSessionToolServers
-      ? { resolveToolServers: deps.resolveSessionToolServers }
-      : {}),
-    ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
-    ...(deps.resolveSessionLinkedSkills
-      ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
-      : {}),
-    ...(deps.reportSessionLinkedSkills
-      ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
-      : {}),
-    // Wired by the real hosts only, so a test runtime never loads the bundled skill.
-    ...(deps.nativeChatVisuals
-      ? {
-          prepareVisuals: createNativeChatVisualsDelivery({
-            stateDirectory: deps.stateDirectory,
-            logger: deps.logger,
-            isEnabled: deps.nativeChatVisuals.isEnabled
-          })
-        }
-      : {})
-  }
-}
+export { structuredAgentLaunchSources } from './structured-agent-launch-sources'

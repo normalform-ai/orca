@@ -21,6 +21,7 @@ import {
   structuredWorkerOwesWork
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
+import { clauz3StructuredSessionDeps } from '../../../clauz3/clauz3-structured-session-deps'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
@@ -157,6 +158,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
+      ...clauz3StructuredSessionDeps({
+        userData: getProfileUserDataPath(),
+        settings: () => context.requireStore().getSettings(),
+        bots: () => context.requireStore().getBots?.() ?? []
+      }),
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
       canSwitchAntigravityAccount: (record) =>
