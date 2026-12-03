@@ -25,6 +25,10 @@ export type Clauz3EmbeddedSpec = {
   cliFlags: string[]
   /** Environment for the Claude process (`ENABLE_CLAUDEAI_MCP_SERVERS=false`). */
   agentEnv: Record<string, string>
+  /** Inherited variables to remove from the agent's environment first (stale clauz3 credentials). */
+  envUnset: { prefixes: string[]; names: string[] }
+  /** The oldest Claude Code the restriction set was verified with. */
+  minClaudeVersion: string
   instructions: string
 }
 
@@ -166,6 +170,8 @@ const EmbeddedLine = lazyZodSchema(() =>
       .array(z.string().regex(/^--[a-z][a-z-]*$/))
       .refine((flags) => flags.includes('--restricted'), 'a restricted session'),
     agent_env: z.record(z.string(), z.string()),
+    env_unset: z.object({ prefixes: z.array(z.string()), names: z.array(z.string()) }),
+    min_claude_version: z.string().regex(/^\d+\.\d+\.\d+$/),
     instructions: z.string()
   })
 )
@@ -202,6 +208,8 @@ export function parseEmbeddedLine(
       settings: record.settings,
       cliFlags: record.cli_flags,
       agentEnv: record.agent_env,
+      envUnset: record.env_unset,
+      minClaudeVersion: record.min_claude_version,
       instructions: record.instructions
     }
   }
