@@ -265,6 +265,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             surface={surface}
             working={controller.isWorking}
             className="relative [container-type:size]"
+            clauz3PaneKey={props.isVisible ? paneKey : null}
           >
             <NativeChatSubagentSheetLayer {...subagents.layer}>
               {paneHeader}

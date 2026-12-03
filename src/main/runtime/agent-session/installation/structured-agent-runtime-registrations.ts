@@ -1,3 +1,4 @@
+import { restrictedClaudeLaunchPart } from '../../../clauz3/clauz3-claude-restricted-part'
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { AcpAtRestCommandCatalog } from '../../../acp/discovery/acp-at-rest-commands'
 import { resolveNativeChatVisualsSkillLocation } from '../../../native-chat/conversation-files/native-chat-visuals-skill-location'
@@ -136,16 +137,19 @@ function createClaudeAdapter(
     resolveLaunch: composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
       structuredAgentLaunchSources(context),
-      claudeStructuredLaunchPart({
-        resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
-        ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
-        resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
-        attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
-        ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
-        ...(deps.nativeChatPromptSuggestions
-          ? { promptSuggestions: deps.nativeChatPromptSuggestions }
-          : {})
-      })
+      restrictedClaudeLaunchPart(
+        claudeStructuredLaunchPart({
+          resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
+          ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
+          resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
+          attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
+          ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
+          ...(deps.nativeChatPromptSuggestions
+            ? { promptSuggestions: deps.nativeChatPromptSuggestions }
+            : {})
+        }),
+        deps.restrictClaudeSession
+      )
     ),
     ...(deps.resolveClaudeCommand ? { resolveClaudeCommand: deps.resolveClaudeCommand } : {}),
     ...(deps.claudeCliFlags ? { claudeCliFlags: deps.claudeCliFlags } : {}),

@@ -19,6 +19,8 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
+import type { StructuredSessionBefore } from '../launch/structured-session-before'
+import type { ClaudeSessionRestrictor } from '../../../clauz3/clauz3-claude-restricted-part'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
@@ -55,9 +57,13 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   piManagedExtensionsEnabled?: () => boolean
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
-  /** This host's per-agent session modes, read each time a chat starts its agent; a
-   *  clauz3-restricted agent's structured sessions are refused. */
+  /** This host's per-agent session modes, read each time a chat starts its agent; without
+   *  `structuredSessionBefore`, a clauz3-restricted agent's structured sessions are refused. */
   agentSessionModeSettings?: () => AgentSessionModeSettings
+  /** `agent.session.before`: how each structured start may run (native, restricted or refused). */
+  structuredSessionBefore?: StructuredSessionBefore
+  /** Applies a restriction to a Claude chat's SDK options; absent, restricted Claude starts refuse. */
+  restrictClaudeSession?: ClaudeSessionRestrictor
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
   sharedCodexServers?: () => boolean
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
