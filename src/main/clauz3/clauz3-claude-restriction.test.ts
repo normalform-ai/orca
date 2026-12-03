@@ -21,6 +21,8 @@ const SPEC: Clauz3EmbeddedSpec = {
   },
   allowedTools: TOOLS,
   settings: { disableAllHooks: true, enabledPlugins: {} },
+  cliFlags: ['--strict-mcp-config', '--no-chrome', '--restricted'],
+  agentEnv: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
   instructions: 'You are running inside a clauz3 session.'
 }
 
@@ -69,9 +71,12 @@ describe('restrictClaudeOptions', () => {
   })
 
   it('drops every launch flag but the transport’s own', () => {
+    // clauz3's own flags are added; strictMcpConfig already covers --strict-mcp-config.
     expect(restricted.extraArgs).toEqual({
       'replay-user-messages': null,
-      'thinking-display': 'summarized'
+      'thinking-display': 'summarized',
+      'no-chrome': null,
+      restricted: null
     })
   })
 

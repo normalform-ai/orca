@@ -7,6 +7,8 @@ import type { Clauz3EmbeddedSpec } from './clauz3-embedded-session'
 /** Launch flags a restricted session keeps; every other flag (permission bypass, Chrome, plugin
  *  folders, a user's own Arguments) is dropped. */
 const KEPT_EXTRA_ARGS = new Set(['replay-user-messages', 'thinking-display'])
+/** clauz3 flags the SDK already sets from typed options (`strictMcpConfig`). */
+const SDK_OWNED_FLAGS = new Set(['strict-mcp-config'])
 
 export const CLAUZ3_RESTRICTED_CHAT_NOTE = [
   'This chat runs as a restricted clauz3 session. You have no shell, no file tools and no MCP',
@@ -89,8 +91,13 @@ export function restrictClaudeOptions(
     hooks: {
       PreToolUse: [{ hooks: [clauz3OnlyBridgeTools(spec.allowedTools)] }]
     },
-    extraArgs: Object.fromEntries(
-      Object.entries(extraArgs ?? {}).filter(([flag]) => KEPT_EXTRA_ARGS.has(flag))
-    )
+    extraArgs: Object.fromEntries([
+      ...Object.entries(extraArgs ?? {}).filter(([flag]) => KEPT_EXTRA_ARGS.has(flag)),
+      // The rest of the restriction set clauz3's terminal launch applies (`--restricted`, …).
+      ...spec.cliFlags
+        .map((flag) => flag.slice(2))
+        .filter((flag) => !SDK_OWNED_FLAGS.has(flag))
+        .map((flag): [string, null] => [flag, null])
+    ])
   }
 }

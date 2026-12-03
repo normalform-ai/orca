@@ -46,11 +46,15 @@ describe('restrictedClaudeLaunchPart', () => {
   })
 
   it('restricts a restricted start and marks it applied', async () => {
-    const restrict = vi.fn(async () => ({ permissionMode: 'dontAsk' as const, tools: [] }))
+    const restrict = vi.fn(async () => ({
+      options: { permissionMode: 'dontAsk' as const, tools: [] },
+      env: { PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }
+    }))
     const part = restrictedClaudeLaunchPart(async () => native, restrict)
     const result = await part(basisWith(RESTRICTION), IDENTITY)
     expect(result.restricted).toBe(true)
     expect(result.launch.options).toEqual({ permissionMode: 'dontAsk', tools: [] })
+    expect(result.env).toEqual({ PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' })
     expect(restrict).toHaveBeenCalledWith({
       restriction: RESTRICTION,
       sessionId: 's1',
