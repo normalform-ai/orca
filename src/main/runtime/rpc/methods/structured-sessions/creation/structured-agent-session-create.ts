@@ -53,6 +53,7 @@ export type PreparedStructuredAgentSessionCreate = {
 
 export { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
+import { assertStructuredCreateAllowed } from '../../../../agent-session/launch/clauz3-structured-launch-gate'
 
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
 export async function prepareStructuredAgentSessionCreateForWorktree(args: {
@@ -76,6 +77,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
+  assertStructuredCreateAllowed(args.runtime.requireStore().getSettings(), args.agent)
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {

@@ -1,5 +1,7 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import type { AgentSessionModeSettings } from '../../../../shared/agent-launch/restricted/clauz3-restricted-launch'
+import { assertStructuredSpawnAllowed } from './clauz3-structured-launch-gate'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -39,6 +41,8 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  /** This host's per-agent session modes, read at each spawn. */
+  resolveSessionModes?: () => AgentSessionModeSettings
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -285,6 +289,8 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
+    // Every structured start (create, resume, restore, bot, worker) resolves its launch here.
+    assertStructuredSpawnAllowed(sources.resolveSessionModes?.(), definition.agent)
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
     admittedRecord(definition, sources.store, identity.sessionId)
@@ -336,6 +342,9 @@ export function structuredAgentLaunchSources(
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
+    ...(deps.agentSessionModeSettings
+      ? { resolveSessionModes: deps.agentSessionModeSettings }
+      : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),
