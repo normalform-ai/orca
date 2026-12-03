@@ -55,7 +55,10 @@ export function clauz3ClaudeSessionRestrictor(
     console.log(
       `[clauz3] restricted chat ${sessionId}${restriction.botId ? ` (bot ${restriction.botId})` : ''}: clauz3 session ${session.spec.sessionId}`
     )
-    return restrictClaudeOptions(options, session.spec)
+    return {
+      options: restrictClaudeOptions(options, session.spec),
+      env: { ...env, ...session.spec.agentEnv }
+    }
   }
 }
 

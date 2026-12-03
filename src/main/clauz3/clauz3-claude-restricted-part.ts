@@ -16,7 +16,7 @@ export type ClaudeSessionRestrictor = (input: {
   /** The agent's environment; the restriction's own processes start with it. */
   env: Record<string, string>
   options: ClaudeStructuredSdkOptions
-}) => Promise<ClaudeStructuredSdkOptions>
+}) => Promise<{ options: ClaudeStructuredSdkOptions; env: Record<string, string> }>
 
 export function restrictedClaudeLaunchPart(
   part: StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch>,
@@ -27,7 +27,7 @@ export function restrictedClaudeLaunchPart(
     if (!basis.restriction || !restrict) {
       return composed
     }
-    const options = await restrict({
+    const { options, env } = await restrict({
       restriction: basis.restriction,
       sessionId: basis.record.sessionId,
       workspaceId: basis.record.location.workspaceId,
@@ -35,6 +35,6 @@ export function restrictedClaudeLaunchPart(
       env: composed.env,
       options: composed.launch.options
     })
-    return { ...composed, launch: { ...composed.launch, options }, restricted: true }
+    return { ...composed, env, launch: { ...composed.launch, options }, restricted: true }
   }
 }

@@ -21,6 +21,10 @@ export type Clauz3EmbeddedSpec = {
   mcpServer: { command: string; args: string[]; env: Record<string, string> }
   allowedTools: string[]
   settings: Record<string, unknown>
+  /** Claude CLI flags the terminal launch also passes (`--restricted`, `--no-chrome`, …). */
+  cliFlags: string[]
+  /** Environment for the Claude process (`ENABLE_CLAUDEAI_MCP_SERVERS=false`). */
+  agentEnv: Record<string, string>
   instructions: string
 }
 
@@ -158,6 +162,10 @@ const EmbeddedLine = lazyZodSchema(() =>
     setting_sources: z.array(z.string()).length(0),
     settings: z.looseObject({ disableAllHooks: z.literal(true) }),
     permission_mode: z.literal('dontAsk'),
+    cli_flags: z
+      .array(z.string().regex(/^--[a-z][a-z-]*$/))
+      .refine((flags) => flags.includes('--restricted'), 'a restricted session'),
+    agent_env: z.record(z.string(), z.string()),
     instructions: z.string()
   })
 )
@@ -192,6 +200,8 @@ export function parseEmbeddedLine(
       mcpServer: record.mcp_server,
       allowedTools: record.allowed_tools,
       settings: record.settings,
+      cliFlags: record.cli_flags,
+      agentEnv: record.agent_env,
       instructions: record.instructions
     }
   }

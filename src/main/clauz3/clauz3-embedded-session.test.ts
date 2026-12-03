@@ -33,6 +33,8 @@ function handed(overrides: Record<string, unknown> = {}): Record<string, unknown
     setting_sources: [],
     settings: { disableAllHooks: true },
     permission_mode: 'dontAsk',
+    cli_flags: ['--strict-mcp-config', '--no-chrome', '--restricted'],
+    agent_env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
     instructions: 'You are running inside a clauz3 session.',
     ...overrides
   }
@@ -44,6 +46,8 @@ describe('parseEmbeddedLine', () => {
     expect(parsed?.key).toBe('approver-key')
     expect(parsed?.spec.mcpServer.args).toContain('clauz3.sessions.tools')
     expect(parsed?.spec.allowedTools).toEqual(TOOLS)
+    expect(parsed?.spec.cliFlags).toContain('--restricted')
+    expect(parsed?.spec.agentEnv).toEqual({ ENABLE_CLAUDEAI_MCP_SERVERS: 'false' })
   })
 
   it.each([
@@ -54,6 +58,9 @@ describe('parseEmbeddedLine', () => {
     ['a missing bridge tool', { allowed_tools: TOOLS.slice(1) }],
     ['hooks left on', { settings: { disableAllHooks: false } }],
     ['another permission mode', { permission_mode: 'default' }],
+    ['no --restricted flag', { cli_flags: ['--no-chrome'] }],
+    ['a flag with a value', { cli_flags: ['--restricted', '--settings={}'] }],
+    ['no agent env', { agent_env: undefined }],
     [
       'a decision token in the bridge env',
       {
