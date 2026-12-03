@@ -3,6 +3,7 @@ import type { PreToolUseHookInput } from '@anthropic-ai/claude-agent-sdk'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../claude/structured/launch/claude-structured-launch-resolution'
 import type { ClaudeStructuredSdkOptions } from '../claude/structured/launch/claude-structured-launch-resolution'
 import { clauz3OnlyBridgeTools, restrictClaudeOptions } from './clauz3-claude-restriction'
+import { withoutUnsetEnv } from './clauz3-claude-session'
 import type { Clauz3EmbeddedSpec } from './clauz3-embedded-session'
 
 const TOOLS = ['run', 'tools', 'libraries', 'status', 'list_skills', 'read_skill'].map(
@@ -23,6 +24,8 @@ const SPEC: Clauz3EmbeddedSpec = {
   settings: { disableAllHooks: true, enabledPlugins: {} },
   cliFlags: ['--strict-mcp-config', '--no-chrome', '--restricted'],
   agentEnv: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
+  envUnset: { prefixes: ['CLAUZ3_APPROVAL'], names: ['CLAUZ3_RUN_STATUS_FILE'] },
+  minClaudeVersion: '2.1.283',
   instructions: 'You are running inside a clauz3 session.'
 }
 
@@ -116,5 +119,21 @@ describe('clauz3OnlyBridgeTools', () => {
 
   it('lets the bridge’s own tools through to the allow list', async () => {
     expect(await call('mcp__clauz3__run')).toEqual({})
+  })
+})
+
+describe('withoutUnsetEnv', () => {
+  it('drops what clauz3 scrubs from its own launches and keeps the rest', () => {
+    expect(
+      withoutUnsetEnv(
+        {
+          PATH: '/bin',
+          CLAUZ3_APPROVAL_SIGNING_KEY: 'stale',
+          CLAUZ3_RUN_STATUS_FILE: '/tmp/x',
+          ORCA_AGENT_SESSION_ID: 's1'
+        },
+        SPEC.envUnset
+      )
+    ).toEqual({ PATH: '/bin', ORCA_AGENT_SESSION_ID: 's1' })
   })
 })

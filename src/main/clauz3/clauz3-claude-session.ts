@@ -10,6 +10,7 @@ import { restrictClaudeOptions } from './clauz3-claude-restriction'
 import {
   startClauz3EmbeddedSession,
   type Clauz3EmbeddedSession,
+  type Clauz3EmbeddedSpec,
   type Clauz3EmbeddedStart
 } from './clauz3-embedded-session'
 
@@ -18,6 +19,19 @@ export type Clauz3ClaudeSessionDeps = {
   clauz3Command: () => string | undefined
   start?: (start: Clauz3EmbeddedStart) => Promise<Clauz3EmbeddedSession>
   register?: (registration: Clauz3SessionRegistration) => void
+}
+
+/** The agent's environment without the variables clauz3 scrubs from its own launches. */
+export function withoutUnsetEnv(
+  env: Record<string, string>,
+  unset: Clauz3EmbeddedSpec['envUnset']
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      ([name]) =>
+        !unset.names.includes(name) && !unset.prefixes.some((prefix) => name.startsWith(prefix))
+    )
+  )
 }
 
 /** Each chat's running embedded session; a chat's next launch replaces its last one. */
@@ -57,7 +71,7 @@ export function clauz3ClaudeSessionRestrictor(
     )
     return {
       options: restrictClaudeOptions(options, session.spec),
-      env: { ...env, ...session.spec.agentEnv }
+      env: { ...withoutUnsetEnv(env, session.spec.envUnset), ...session.spec.agentEnv }
     }
   }
 }

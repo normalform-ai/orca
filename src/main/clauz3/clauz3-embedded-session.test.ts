@@ -35,6 +35,8 @@ function handed(overrides: Record<string, unknown> = {}): Record<string, unknown
     permission_mode: 'dontAsk',
     cli_flags: ['--strict-mcp-config', '--no-chrome', '--restricted'],
     agent_env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
+    env_unset: { prefixes: ['CLAUZ3_APPROVAL'], names: ['CLAUZ3_RUN_STATUS_FILE'] },
+    min_claude_version: '2.1.283',
     instructions: 'You are running inside a clauz3 session.',
     ...overrides
   }
@@ -61,6 +63,7 @@ describe('parseEmbeddedLine', () => {
     ['no --restricted flag', { cli_flags: ['--no-chrome'] }],
     ['a flag with a value', { cli_flags: ['--restricted', '--settings={}'] }],
     ['no agent env', { agent_env: undefined }],
+    ['no env scrub list', { env_unset: undefined }],
     [
       'a decision token in the bridge env',
       {
