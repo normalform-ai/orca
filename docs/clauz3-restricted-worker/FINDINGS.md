@@ -351,9 +351,9 @@ So that clauz3 can be a plugin rather than a fork patch:
 
 2026-12-03, branch `cmungall/clauz3-restricted-tokens` (stacked on orca#4). What a restricted
 agent process could reach before this change, and where each credential goes now. "Agent" is the
-Claude process of a restricted native chat and everything it starts (the clauz3 MCP bridge). The
-"trusted runner" is `clauz3 start claude --embedded`, which Orca starts itself and which runs the
-proved programs (agents/orca, gh).
+Claude process of a restricted native chat and everything it starts. The trusted side is what Orca
+starts itself: `clauz3 start claude --embedded` (the approval service) and, since the re-run below,
+clauz3's MCP bridge, whose workers run the approved programs' effects (agents/orca, gh).
 
 | Credential or endpoint                                                                                                               | Where it lives                                                                                | Grants                                                                                                   | Reached the agent before                                                                           | Now                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -370,29 +370,37 @@ proved programs (agents/orca, gh).
 | Slack and other connector tokens (`CLAUZ3_*_SLACK_TOKEN`, `SLACK_*`, `LINEAR_API_KEY`, …)                                            | Inherited login-shell env; clauz3's store `~/.local/share/clauz3/credentials.json`            | The bot's and user's Slack, Linear, …                                                                    | Yes: this machine's shell exports three `CLAUZ3_*_SLACK_TOKEN`s, and they were in every chat's env | Agent: stripped (`CLAUZ3_*` and any credential-shaped name); the store file denied. Runner: keeps env and store (`clauz3.credentials` reads env first, then the store)                                |
 | Any other credential-shaped variable (`*_TOKEN`, `*_SECRET`, `*_API_KEY`, `*_PASSWORD`, `*_AUTH*`, `SSH_AUTH_SOCK`, `AWS_*` keys, …) | Inherited login-shell env                                                                     | Whatever it names                                                                                        | Yes                                                                                                | Stripped. Kept: the model's own sign-in (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `AWS_BEARER_TOKEN_BEDROCK`, `ANTHROPIC_CUSTOM_HEADERS`)                              |
 | `~/.ssh`, `~/.aws`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.npmrc`                                 | Home                                                                                          | SSH keys, cloud and registry credentials                                                                 | Readable                                                                                           | Denied by the sandbox                                                                                                                                                                                 |
-| clauz3 submission token and verify key                                                                                               | The bridge's MCP config (Claude's argv, the bridge's env)                                     | Submit requests and read their status; cannot decide                                                     | Yes, by design                                                                                     | Unchanged: request-only by design. The decision token stays in Orca main (fd 3)                                                                                                                       |
+| clauz3 submission token and verify key                                                                                               | The bridge's MCP config (Claude's argv, the bridge's env)                                     | Submit requests and read their status; cannot decide                                                     | Yes (request-only by design)                                                                       | Out of Claude's argv: Orca runs the bridge and hands Claude an in-process server. The decision token stays in Orca main (fd 3)                                                                        |
+| Secrets under names no pattern catches (`PERSONAL_GH_PAT`, `ONTOBENCH_GH_PAT`, …)                                                    | Inherited login-shell env                                                                     | Whatever they name                                                                                       | Yes: the first dev re-run found both in the agent's env                                            | Stripped: the agent's env is now an **allow-list** (process basics, locale, proxies, CA bundles, `CLAUDE_*`, `ANTHROPIC_*`, `DISABLE_*`), with the deny-list on top                                   |
 | Claude's own sign-in                                                                                                                 | `CLAUDE_CONFIG_DIR` (keychain or `.credentials.json`)                                         | The model                                                                                                | Yes                                                                                                | Unchanged: the agent needs it to talk to its model. The config dir is the one Orca folder the sandbox lets it write                                                                                   |
 | Orca's encrypted stores (bot tool credentials, plugin secrets, pairing keys, browser passwords, …)                                   | `<userData>/…`, encrypted with Electron `safeStorage` (keychain-held key)                     | Various                                                                                                  | Ciphertext readable; the key prompts outside Orca                                                  | Denied by the sandbox                                                                                                                                                                                 |
 
 ### What changed
 
-- `src/main/clauz3/clauz3-agent-env.ts`: `withoutHostCredentials`, the strip list (all `ORCA_*`
-  and `CLAUZ3_*`, credential-shaped names, and carriers such as `SSH_AUTH_SOCK`). The restricted
-  part marks the launch `restricted: { sandboxProfile }`, and the filter runs on the **final**
-  environment at the one Claude spawn point (`claude-agent-sdk-process-spawn.ts`), after the SDK
-  has merged everything. Earlier would not hold: the composition's seal adds `ORCA_*` back after
-  every agent part, and the SDK connection merges Orca's own `process.env` in again. The chat's
-  title generation gets the same filter (`buildClaudeChildProcessEnv`'s `restricted`).
-- `src/main/clauz3/clauz3-agent-sandbox.ts`: a seatbelt profile (`sandbox-exec -p`) applied at
-  that same spawn point. It allows everything Claude does today except reading or writing any
-  Orca profile, the clauz3 credential store and the home credential folders, and connecting to
-  Orca's sockets. The chat's own folder is readable (a bot's folder lives inside the profile) and
-  Claude's config dir is readable and writable. Paths still resolve through a denied folder
-  (metadata only), so `getcwd` and `realpath` work. Off macOS the profile is null and only the
-  environment is scrubbed.
+- `src/main/clauz3/clauz3-agent-env.ts`: the agent's environment is an **allow-list** (`PATH`,
+  `HOME`, locale, proxies, CA bundles, `CLAUDE_*`, `ANTHROPIC_*`, `DISABLE_*`, `XDG_*`, the clauz3
+  hand-off's `ENABLE_CLAUDEAI_MCP_SERVERS`), minus a deny-list for credentials under those prefixes
+  (`*_TOKEN`, `*_KEY`, `*_PAT`, `CLAUDE_CODE_PLUGIN_DIRS`, …), plus the model's own sign-in and,
+  when Claude uses Bedrock or Vertex, that provider's variables. The first version was a deny-list
+  only, and the dev re-run caught `PERSONAL_GH_PAT` and `ONTOBENCH_GH_PAT` slipping through it.
+  The filter runs on the **final** environment at the one Claude spawn point
+  (`claude-agent-sdk-process-spawn.ts`), after the seal and the SDK's env merge, which would
+  otherwise add `ORCA_*` and Orca's own `process.env` back.
+- `src/main/clauz3/clauz3-agent-sandbox.ts`: a seatbelt profile (`sandbox-exec -p`) at that same
+  spawn point. It denies reading or writing any Orca profile, the clauz3 credential store and the
+  home credential folders, and connecting to Orca's sockets; the chat's folder stays readable and
+  Claude's config dir writable. Off macOS the profile is null and only the environment is filtered.
+- `src/main/clauz3/clauz3-bridge-proxy.ts` (**found in the re-run**): clauz3 runs an approved
+  program's effects in the worker its MCP bridge starts, and Claude starts the bridge. Under the
+  filter and the sandbox, that worker was the agent's child: `item_add` proved, was approved and
+  ran, then failed with "not running inside an Orca bot chat: no Orca session in env". Orca now
+  starts the bridge itself, beside the agent, with the trusted environment and the chat's identity
+  (`ORCA_AGENT_SESSION_ID`, CLI routing, as the seal would give a native chat), and hands Claude an
+  in-process SDK MCP server named `clauz3` that forwards exactly the bridge's six tools (a bridge
+  offering any other tool is refused). The bridge's command, environment and submission token no
+  longer appear in Claude's argv.
 - The restricted launch is `appBoundGrants`: never relayed to the terminal daemon.
-- The trusted runner is unchanged: Orca starts `clauz3 start --embedded` with the full environment.
-  That is the host hand-off; nothing reaches the runner through the agent.
+- The approval broker keeps a session whose service answers a poll slowly (it used to drop it).
 
 ### Boundary results
 
@@ -428,18 +436,19 @@ from #72 in a scratch venv, agents/orca and `stdlib:gh` in the bot's folder:
   | `orca status` pointed at the dev profile     | same EPERM                                                  | `appRunning: true`                             |
   | List `~/.config/gh`                          | denied                                                      | listed                                         |
 
-- The same action through a proved program: `item_add("P9 boundary check")` proved
-  (`no_dispatch`, `no_bot_replies`, `comments_at_most(0)`) and its request was pending at the
-  session's approval service (`GET /api/requests` showed it), but **no card appeared in the panel**
-  and the run timed out after 300 s. Cause: on this host (load ~580) a 5 s poll of the service
-  timed out, and the broker treated a timeout from a service it had reached as the service
-  exiting, dropped the session and stopped polling. Fixed in `clauz3-approval-broker.ts` (a timeout
-  keeps the session; a refusal still ends it), with a test. The dev build hit its run limit before
-  a re-run, so the approved-and-shown leg of the demo is **not yet re-verified** with this fix.
-
-The dev run used a revision that applied the environment filter in the SDK connection rather
-than at the spawn point; the move (to fit the files' line limits) is covered by the spawn test in
-`clauz3-agent-env.test.ts`, not by a second dev run.
+- The same action through a proved program (re-run, 2026-12-03 23:10, after the broker fix, the
+  allow-list and the bridge proxy): the bot proved `item_add("P9 boundary check")` with
+  `no_dispatch`, `no_bot_replies`, `comments_at_most(0)`; the card appeared over the chat
+  ([04-p9-card.png](../clauz3-restricted-bots/04-p9-card.png)) and was approved 20 s after the
+  message; the run exited 0 and Orca's timeline shows **Added P9 boundary check**, item 1, Planned
+  ([05-p9-added.png](../clauz3-restricted-bots/05-p9-added.png)). The bridge ran as Orca's child
+  with `ORCA_AGENT_SESSION_ID` and `ORCA_USER_DATA_PATH`; Claude ran under `sandbox-exec` with no
+  `ORCA_*` (but the spawn token and `ORCA_PROVIDER_TREE`), no `CLAUZ3_*`, no `*_PAT` or `*_TOKEN`
+  but its own `CLAUDE_CODE_OAUTH_TOKEN`, and no `CLAUZ3_APPROVAL*` in its argv. The previous turn
+  in the same chat, before the bridge proxy, shows the failure described above.
+- Earlier attempts in this run: the first card was approved after the agent's own MCP call had
+  given up (approved at the service, never executed), because driving the dev build was slow on
+  this host; the approve step was then scripted to click as soon as the card appeared.
 
 Test-harness notes: clauz3's 15 s service and bridge startup checks failed under this load, so the
 scratch venv's `launcher.py` had them raised to 180 s (not a product change). The default Claude
@@ -457,9 +466,16 @@ model's own sign-in.
    agents/orca verbs, only this bot) instead of reading the owner token, which would also bound
    what a compromised runner can do.
 2. **Restricted terminal workers** (orca#2's `clauz3 start claude` in a pty) still give the agent
-   the terminal's full environment: clauz3 scrubs only its own `CLAUZ3_APPROVAL*`. The fix is for
-   clauz3's terminal launch to take the host's strip list (or for Orca to start the runner and the
-   agent separately, as the embedded path does) and to wrap the agent in the same sandbox.
+   the terminal's full environment: in the dev build the pty held about 60 tokens from the login
+   shell. `clauz3-agent-shim.ts` is ready: a `claude` shim first on the launch's PATH that applies
+   the same allow-list (one `awk` pass) and the same sandbox, then execs the real Claude; with it
+   wired in, the worker's Claude had none of them and every boundary attempt above failed the same
+   way. It is **not wired in**, because clauz3's terminal launch starts the bridge as Claude's own
+   child, so the bridge's workers would inherit the filtered environment and the sandbox and every
+   agents/orca effect (`worker_done` included) would fail, as the chat's did before the proxy. The
+   fix is in clauz3: serve the bridge from the trusted `clauz3 start` process over loopback
+   (streamable HTTP with a per-session bearer) and give Claude an `http` MCP entry. Then the shim
+   can be wired in unchanged.
 3. The **keychain**: gh's and Claude's items are reachable through `security` by any same-user
    process whose ACL allows it. The sandbox profile does not deny the keychain, because Claude
    reads its own sign-in there.
