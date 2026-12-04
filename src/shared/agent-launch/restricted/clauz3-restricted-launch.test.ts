@@ -65,7 +65,9 @@ describe('applyRestrictedSessionMode', () => {
   const restricted = { agentSessionModes: { claude: 'clauz3-restricted' as const } }
   const KEY = 'handed-approver-key'
   const PIPE = "3>'/private/tmp/orca-clauz3-x/approver-key'"
-  const HANDOFF = '--no-browser --approver-key-fd 3'
+  const HANDOFF = '--no-browser --approver-key-fd 3 --bridge-outside-agent'
+  // The agent's `claude` is Orca's shim, which drops the host's credentials (clauz3-agent-shim).
+  const SHIM = `PATH='/orca/clauz3/agent-shims/s1':"$PATH"`
 
   function recordingDeps(handed: Promise<{ origin: string; key: string }>) {
     const registered: unknown[] = []
@@ -83,7 +85,8 @@ describe('applyRestrictedSessionMode', () => {
         }))
       }),
       registerSession: (registration) => registered.push(registration),
-      reportHandoffFailure: (error) => failures.push(error)
+      reportHandoffFailure: (error) => failures.push(error),
+      prepareAgentShim: async () => ({ dir: '/orca/clauz3/agent-shims/s1' })
     }
     return { deps, registered, failures }
   }
@@ -108,7 +111,7 @@ describe('applyRestrictedSessionMode', () => {
     const wrapped = await applyRestrictedSessionMode(args, restricted, 'darwin', deps)
     expect(wrapped).toEqual({
       launchAgent: 'claude',
-      command: `${START} ${HANDOFF} --prompt task ${PIPE}`,
+      command: `${SHIM} ${START} ${HANDOFF} --prompt task ${PIPE}`,
       worktreeId: 'w',
       env: { ORCA_PANE_KEY: 'k' }
     })
@@ -131,7 +134,7 @@ describe('applyRestrictedSessionMode', () => {
     const args = { launchAgent: 'claude' as const, command: 'claude' }
     const pinned = { ...restricted, clauz3Command: '/pin/clauz3' }
     expect((await applyRestrictedSessionMode(args, pinned, 'darwin', deps)).command).toBe(
-      `/pin/clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY} ${HANDOFF} ${PIPE}`
+      `${SHIM} /pin/clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY} ${HANDOFF} ${PIPE}`
     )
   })
 
