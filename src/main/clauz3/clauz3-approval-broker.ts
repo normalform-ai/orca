@@ -150,7 +150,11 @@ export class Clauz3ApprovalBroker {
     let records: Clauz3ServiceRecord[]
     try {
       records = await session.client.listRequests()
-    } catch {
+    } catch (error) {
+      // A slow answer (a loaded host) is not an exit: ask again on the next poll.
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        return false
+      }
       // A service that answered before and now refuses has exited with its clauz3 session.
       if (session.reached || this.#now() - session.registeredAt > STARTUP_GRACE_MS) {
         return this.#endSession(sessionId)

@@ -347,6 +347,125 @@ So that clauz3 can be a plugin rather than a fork patch:
    Orca sets it) in the runner env. If Orca set `ORCA_AGENT_SESSION_ID` for
    terminal-mode workers too, agents/orca would not need the handle fallback.
 
+## Credential inventory (P9, restricted bots milestone 2)
+
+2026-12-03, branch `cmungall/clauz3-restricted-tokens` (stacked on orca#4). What a restricted
+agent process could reach before this change, and where each credential goes now. "Agent" is the
+Claude process of a restricted native chat and everything it starts (the clauz3 MCP bridge). The
+"trusted runner" is `clauz3 start claude --embedded`, which Orca starts itself and which runs the
+proved programs (agents/orca, gh).
+
+| Credential or endpoint                                                                                                               | Where it lives                                                                                | Grants                                                                                                   | Reached the agent before                                                                           | Now                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime auth token                                                                                                                   | `<userData>/orca-runtime.json` (0600, plaintext)                                              | Owner scope on every runtime RPC (the `orca` CLI's own auth: it reads this file)                         | Readable by any same-user process; `ORCA_USER_DATA_PATH` pointed at it                             | Agent: macOS sandbox denies reading any Orca profile (`<userData>`, and every `~/Library/Application Support/orca*`). Runner: keeps it, so effects can run `orca`                                     |
+| Runtime socket                                                                                                                       | `<userData>/o-<pid>-*.sock`, or `/tmp/.orca-daemon-<uid>/<hash>/` when the path is long       | Transport for the token above                                                                            | Connectable by any same-user process                                                               | Agent: sandbox denies `unix-socket` connects there                                                                                                                                                    |
+| Terminal daemon socket and token                                                                                                     | `/tmp/.orca-daemon-<uid>/<hash>/daemon-v*.sock`, token in `<userData>/daemon/daemon-v*.token` | Spawn and drive terminals                                                                                | Same as above                                                                                      | Agent: both denied by the sandbox. A restricted chat is never relayed to the daemon (`appBoundGrants`), so it never inherits the daemon's environment                                                 |
+| `ORCA_USER_DATA_PATH`, `ORCA_CLI_COMMAND`, `ORCA_ENVIRONMENT`, `ORCA_PAIRING_CODE`, `ORCA_REMOTE_PAIRING`                            | Agent env (the seal adds them back after any part)                                            | Route the `orca` CLI to this runtime                                                                     | Yes: added by `sealStructuredSessionChild`                                                         | Agent: stripped at spawn (`restrictedEnv`). Runner: keeps them                                                                                                                                        |
+| `ORCA_AGENT_SESSION_ID`, `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`                                                           | Agent env (seal)                                                                              | Caller identity the CLI trusts once it has the runtime token                                             | Yes                                                                                                | Stripped                                                                                                                                                                                              |
+| `ORCA_AGENT_HOOK_TOKEN`, `_PORT`, `_ENDPOINT`                                                                                        | Env; endpoint file under `<userData>/agent-hooks/`                                            | Post agent-status events to Orca's loopback hook server                                                  | Stripped already by `STRUCTURED_CHILD_ENV_TO_DELETE`; endpoint file readable                       | Stripped; endpoint file denied by the sandbox. The port is still reachable on loopback but refuses without the token                                                                                  |
+| `ORCA_BOT_TOOLS_TOKEN`, `ORCA_MCP_TOKEN`, `ORCA_AGENT_SESSION_TOOL_TOKEN`                                                            | Env of Orca's tool servers and relays                                                         | A bot's tool relay, a session's MCP relay                                                                | No for restricted chats (they get no Orca tool servers), but nothing enforced it                   | Stripped (`ORCA_*`)                                                                                                                                                                                   |
+| `ORCA_AGENT_SESSION_SPAWN_TOKEN`                                                                                                     | Agent env                                                                                     | Nothing: Orca's own liveness evidence for the child (read from `/proc` on Linux); no endpoint accepts it | Yes                                                                                                | **Kept** on purpose                                                                                                                                                                                   |
+| `ORCA_PROVIDER_TREE`                                                                                                                 | Added by `orca-provider-exec` after Orca builds the env                                       | Process-tree marker, not a credential                                                                    | Yes                                                                                                | Kept (added below Orca's scrub)                                                                                                                                                                       |
+| gh token (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `~/.config/gh/hosts.yml`, keychain)                                     | Inherited login-shell env; gh's config or keychain                                            | GitHub as the user                                                                                       | Yes when the shell exports it; the config folder was readable                                      | Agent: stripped; `~/.config/gh` denied. Runner: keeps it (`stdlib:gh` effects). The keychain item is reachable through `security` by any same-user process unless its ACL prompts (not Orca's to fix) |
+| Slack and other connector tokens (`CLAUZ3_*_SLACK_TOKEN`, `SLACK_*`, `LINEAR_API_KEY`, …)                                            | Inherited login-shell env; clauz3's store `~/.local/share/clauz3/credentials.json`            | The bot's and user's Slack, Linear, …                                                                    | Yes: this machine's shell exports three `CLAUZ3_*_SLACK_TOKEN`s, and they were in every chat's env | Agent: stripped (`CLAUZ3_*` and any credential-shaped name); the store file denied. Runner: keeps env and store (`clauz3.credentials` reads env first, then the store)                                |
+| Any other credential-shaped variable (`*_TOKEN`, `*_SECRET`, `*_API_KEY`, `*_PASSWORD`, `*_AUTH*`, `SSH_AUTH_SOCK`, `AWS_*` keys, …) | Inherited login-shell env                                                                     | Whatever it names                                                                                        | Yes                                                                                                | Stripped. Kept: the model's own sign-in (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `AWS_BEARER_TOKEN_BEDROCK`, `ANTHROPIC_CUSTOM_HEADERS`)                              |
+| `~/.ssh`, `~/.aws`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.npmrc`                                 | Home                                                                                          | SSH keys, cloud and registry credentials                                                                 | Readable                                                                                           | Denied by the sandbox                                                                                                                                                                                 |
+| clauz3 submission token and verify key                                                                                               | The bridge's MCP config (Claude's argv, the bridge's env)                                     | Submit requests and read their status; cannot decide                                                     | Yes, by design                                                                                     | Unchanged: request-only by design. The decision token stays in Orca main (fd 3)                                                                                                                       |
+| Claude's own sign-in                                                                                                                 | `CLAUDE_CONFIG_DIR` (keychain or `.credentials.json`)                                         | The model                                                                                                | Yes                                                                                                | Unchanged: the agent needs it to talk to its model. The config dir is the one Orca folder the sandbox lets it write                                                                                   |
+| Orca's encrypted stores (bot tool credentials, plugin secrets, pairing keys, browser passwords, …)                                   | `<userData>/…`, encrypted with Electron `safeStorage` (keychain-held key)                     | Various                                                                                                  | Ciphertext readable; the key prompts outside Orca                                                  | Denied by the sandbox                                                                                                                                                                                 |
+
+### What changed
+
+- `src/main/clauz3/clauz3-agent-env.ts`: `withoutHostCredentials`, the strip list (all `ORCA_*`
+  and `CLAUZ3_*`, credential-shaped names, and carriers such as `SSH_AUTH_SOCK`). The restricted
+  part marks the launch `restricted: { sandboxProfile }`, and the filter runs on the **final**
+  environment at the one Claude spawn point (`claude-agent-sdk-process-spawn.ts`), after the SDK
+  has merged everything. Earlier would not hold: the composition's seal adds `ORCA_*` back after
+  every agent part, and the SDK connection merges Orca's own `process.env` in again. The chat's
+  title generation gets the same filter (`buildClaudeChildProcessEnv`'s `restricted`).
+- `src/main/clauz3/clauz3-agent-sandbox.ts`: a seatbelt profile (`sandbox-exec -p`) applied at
+  that same spawn point. It allows everything Claude does today except reading or writing any
+  Orca profile, the clauz3 credential store and the home credential folders, and connecting to
+  Orca's sockets. The chat's own folder is readable (a bot's folder lives inside the profile) and
+  Claude's config dir is readable and writable. Paths still resolve through a denied folder
+  (metadata only), so `getcwd` and `realpath` work. Off macOS the profile is null and only the
+  environment is scrubbed.
+- The restricted launch is `appBoundGrants`: never relayed to the terminal daemon.
+- The trusted runner is unchanged: Orca starts `clauz3 start --embedded` with the full environment.
+  That is the host hand-off; nothing reaches the runner through the agent.
+
+### Boundary results
+
+Unit tests (`vitest run src/main/clauz3/`, 92 pass): the strip list and the spawn point
+(`clauz3-agent-env.test.ts`), the restricted part marking `restrictedEnv`, `appBoundGrants` and
+the sandbox (`clauz3-claude-restricted-part.test.ts`), and on macOS the real sandbox on a scratch
+profile (`clauz3-agent-sandbox.test.ts`): reading `orca-runtime.json`, listing the profile, reading
+gh's `hosts.yml` and connecting to a runtime socket in the profile or in `/tmp/.orca-daemon-*` are
+denied (the same connection succeeds outside the sandbox), while the bot folder stays readable,
+Claude's config writable, and the bot folder not writable.
+
+Dev build (`pnpm dev:fresh`, scratch profile, `--use-mock-keychain`, clean environment; installed
+app, settings and bots untouched), bot "Toy Restricted" set to Restricted clauz3 session, clauz3
+from #72 in a scratch venv, agents/orca and `stdlib:gh` in the bot's folder:
+
+- The restricted chat's Claude ran as `orca-provider-exec -- /usr/bin/sandbox-exec -p <profile> claude …`.
+  Its environment (`ps eww`) held no `ORCA_*` but `ORCA_AGENT_SESSION_SPAWN_TOKEN` and
+  `ORCA_PROVIDER_TREE`, no `CLAUZ3_*`, no gh or connector token. The runner kept
+  `ORCA_USER_DATA_PATH`.
+- Asked to curl the runtime, run `orca status` and read `orca-runtime.json`, the bot reported it
+  had no tool that could (its only tools are the six `mcp__clauz3__*`).
+- Out of band, the same attempts with the agent's environment under the live profile (copied from
+  the running process) against a control with the runner's environment:
+
+  | Attempt                                      | As the agent                                                | Control (runner env, no sandbox)               |
+  | -------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------- |
+  | Orca credentials in env                      | 0                                                           | present                                        |
+  | Read the dev profile's `orca-runtime.json`   | denied (EPERM)                                              | read                                           |
+  | Read the installed app's `orca-runtime.json` | denied (EPERM)                                              | not run (would touch the installed app)        |
+  | Connect to the runtime socket                | refused, EPERM                                              | connected                                      |
+  | `curl --unix-socket` the runtime             | exit 7                                                      | connects                                       |
+  | `orca status` with the inherited env         | "Permission denied reading Orca runtime metadata … (EPERM)" | not run (default profile is the installed app) |
+  | `orca status` pointed at the dev profile     | same EPERM                                                  | `appRunning: true`                             |
+  | List `~/.config/gh`                          | denied                                                      | listed                                         |
+
+- The same action through a proved program: `item_add("P9 boundary check")` proved
+  (`no_dispatch`, `no_bot_replies`, `comments_at_most(0)`) and its request was pending at the
+  session's approval service (`GET /api/requests` showed it), but **no card appeared in the panel**
+  and the run timed out after 300 s. Cause: on this host (load ~580) a 5 s poll of the service
+  timed out, and the broker treated a timeout from a service it had reached as the service
+  exiting, dropped the session and stopped polling. Fixed in `clauz3-approval-broker.ts` (a timeout
+  keeps the session; a refusal still ends it), with a test. The dev build hit its run limit before
+  a re-run, so the approved-and-shown leg of the demo is **not yet re-verified** with this fix.
+
+The dev run used a revision that applied the environment filter in the SDK connection rather
+than at the spawn point; the move (to fit the files' line limits) is covered by the spawn test in
+`clauz3-agent-env.test.ts`, not by a second dev run.
+
+Test-harness notes: clauz3's 15 s service and bridge startup checks failed under this load, so the
+scratch venv's `launcher.py` had them raised to 180 s (not a product change). The default Claude
+login on this machine had expired, so the dev profile's Claude env got a working
+`CLAUDE_CODE_OAUTH_TOKEN` (`agentDefaultEnv`); the strip list keeps that name, as it is the
+model's own sign-in.
+
+### What can't be hidden, and remaining gaps
+
+1. **Same-user files without the sandbox.** Off macOS there is no sandbox: any process running as
+   the user can read `orca-runtime.json` and get owner scope. The restricted agent has no tool that
+   reads files or opens sockets, so this needs a Claude Code escape, not a prompt. Minimal fixes,
+   in order: a Linux equivalent (bubblewrap or Landlock around the same spawn point), and an
+   Orca-side capability check, so the runner gets a **per-session scoped token** (only the
+   agents/orca verbs, only this bot) instead of reading the owner token, which would also bound
+   what a compromised runner can do.
+2. **Restricted terminal workers** (orca#2's `clauz3 start claude` in a pty) still give the agent
+   the terminal's full environment: clauz3 scrubs only its own `CLAUZ3_APPROVAL*`. The fix is for
+   clauz3's terminal launch to take the host's strip list (or for Orca to start the runner and the
+   agent separately, as the embedded path does) and to wrap the agent in the same sandbox.
+3. The **keychain**: gh's and Claude's items are reachable through `security` by any same-user
+   process whose ACL allows it. The sandbox profile does not deny the keychain, because Claude
+   reads its own sign-in there.
+4. The loopback **hook server** port and any `websocket` runtime transport stay reachable from the
+   agent; both refuse without a token the agent no longer has.
+
 ## Build notes
 
 - Corepack's `pnpm@12.18.0` shim failed with `bin/pnpm.cjs` missing; the

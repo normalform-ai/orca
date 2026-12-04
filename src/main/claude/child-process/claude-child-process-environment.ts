@@ -2,6 +2,7 @@ import {
   CLAUDE_AUTH_ENV_VARS,
   applyClaudeEnvPatch
 } from '../../claude-accounts/runtime-auth/environment'
+import { withoutHostCredentials } from '../../clauz3/clauz3-agent-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -39,6 +40,8 @@ export function buildClaudeChildProcessEnv(
     inheritedEnv?: NodeJS.ProcessEnv
     envToDelete?: readonly string[]
     platform?: NodeJS.Platform
+    /** A restricted clauz3 session: the child gets none of the host's credentials. */
+    restricted?: boolean
   } = {}
 ): Record<string, string> {
   const inheritedEnv = options.inheritedEnv ?? process.env
@@ -79,5 +82,5 @@ export function buildClaudeChildProcessEnv(
   for (const key of options.envToDelete ?? []) {
     delete configured[key]
   }
-  return configured
+  return options.restricted ? withoutHostCredentials(configured) : configured
 }

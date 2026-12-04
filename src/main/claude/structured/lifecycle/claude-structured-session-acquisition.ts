@@ -198,7 +198,8 @@ export async function acquireClaudeSession({
           cwd: launch.cwd,
           env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
           ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
-          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
+          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {}),
+          ...(launch.restricted ? { restricted: launch.restricted } : {})
         },
         {
           onMessage,

@@ -40,6 +40,8 @@ export type ClaudeStructuredLaunch = {
   envToDelete?: readonly string[]
   /** Runs with the final cwd and env just before a new agent spawns; never on reattach. */
   beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
+  /** A restricted clauz3 session (clauz3-claude-restricted-part). */
+  restricted?: { sandboxProfile: string | null }
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string

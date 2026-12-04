@@ -271,4 +271,32 @@ describe('Clauz3ApprovalBroker', () => {
     expect(broker.snapshot().cards).toHaveLength(0)
     expect(broker.hasSessions()).toBe(false)
   })
+
+  it('keeps a session whose service answers slowly (a loaded host)', async () => {
+    let slow = false
+    const slowBroker = new Clauz3ApprovalBroker(
+      { changed: () => {}, requested: () => {} },
+      {
+        fetch: async (url, init) => {
+          if (slow) {
+            throw Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' })
+          }
+          return fetch(url, init)
+        }
+      }
+    )
+    slowBroker.registerSession({
+      origin,
+      decisionToken: TOKEN,
+      worktreeId: 'wt-1',
+      paneKey: 'tab-1:00000000-0000-4000-8000-000000000002',
+      agent: 'claude'
+    })
+    service.add(request())
+    await slowBroker.poll()
+    slow = true
+    await slowBroker.poll()
+    expect(slowBroker.hasSessions()).toBe(true)
+    expect(slowBroker.snapshot().cards).toHaveLength(1)
+  })
 })
