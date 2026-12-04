@@ -1,6 +1,6 @@
 // A Claude native-chat launch as a restricted clauz3 session: the same SDK transport Orca always
 // uses, with the tool surface replaced by clauz3's bridge alone.
-import type { HookCallback } from '@anthropic-ai/claude-agent-sdk'
+import type { HookCallback, McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeStructuredSdkOptions } from '../claude/structured/launch/claude-structured-launch-resolution'
 import type { Clauz3EmbeddedSpec } from './clauz3-embedded-session'
 
@@ -55,7 +55,9 @@ function appendedPrompt(options: ClaudeStructuredSdkOptions): string | null {
  */
 export function restrictClaudeOptions(
   options: ClaudeStructuredSdkOptions,
-  spec: Clauz3EmbeddedSpec
+  spec: Clauz3EmbeddedSpec,
+  /** The bridge Orca runs beside the agent (clauz3-bridge-proxy), as Claude's one MCP server. */
+  bridge: McpSdkServerConfigWithInstance
 ): ClaudeStructuredSdkOptions {
   const {
     plugins: _plugins,
@@ -78,15 +80,7 @@ export function restrictClaudeOptions(
     tools: [],
     allowedTools: [...spec.allowedTools],
     strictMcpConfig: true,
-    mcpServers: {
-      [spec.mcpServerName]: {
-        type: 'stdio',
-        command: spec.mcpServer.command,
-        args: [...spec.mcpServer.args],
-        env: { ...spec.mcpServer.env }
-      }
-    },
-    mcpServersDelivery: 'argv',
+    mcpServers: { [spec.mcpServerName]: bridge },
     permissionMode: 'dontAsk',
     hooks: {
       PreToolUse: [{ hooks: [clauz3OnlyBridgeTools(spec.allowedTools)] }]

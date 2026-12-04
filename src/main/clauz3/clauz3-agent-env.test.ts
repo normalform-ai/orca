@@ -10,7 +10,7 @@ vi.mock('../provider-process/managed-provider-process', () => ({
 }))
 import { buildClaudeChildProcessEnv } from '../claude/child-process/claude-child-process-environment'
 import { createClaudeCodeProcessSpawn } from '../claude/child-process/claude-agent-sdk-process-spawn'
-import { isHostCredentialEnv, withoutHostCredentials } from './clauz3-agent-env'
+import { isAgentEnv, withoutHostCredentials } from './clauz3-agent-env'
 import { SANDBOX_EXEC } from './clauz3-agent-sandbox'
 
 // What a restricted chat's process environment looked like before P9: Orca's sealed identity and
@@ -48,7 +48,11 @@ const HOST_ENV = {
   NPM_CONFIG__AUTH: 'npm',
   DB_PASSWORD: 'pw',
   CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent.sock',
-  CLAUDE_CODE_MESSAGING_TOKEN: 'parent'
+  CLAUDE_CODE_MESSAGING_TOKEN: 'parent',
+  // Seen on this machine: secrets whose names fit no credential pattern but `PAT`.
+  PERSONAL_GH_PAT: 'ghp_personal',
+  // An unknown name is dropped too: the agent's env is an allow-list.
+  SOME_SERVICE_URL_WITH_SECRET_QUERY: 'https://x/?sig=abc'
 }
 
 const AGENT_ENV = {
@@ -73,19 +77,25 @@ describe('withoutHostCredentials', () => {
     'AWS_BEARER_TOKEN_BEDROCK',
     'ANTHROPIC_CUSTOM_HEADERS'
   ])("keeps the model's own sign-in %s", (name) => {
-    expect(isHostCredentialEnv(name)).toBe(false)
+    expect(isAgentEnv(name, {})).toBe(true)
   })
 
-  it.each(['TERM', 'TMPDIR', 'SHELL', 'USER', 'LC_ALL', 'TOKENIZERS_PARALLELISM', 'AUTHOR_NAME'])(
+  it.each(['TERM', 'TMPDIR', 'SHELL', 'USER', 'LC_ALL', 'HTTPS_PROXY', 'CLAUDE_CODE_ENTRYPOINT'])(
     'keeps the ordinary %s',
     (name) => {
-      expect(isHostCredentialEnv(name)).toBe(false)
+      expect(isAgentEnv(name, {})).toBe(true)
     }
   )
 
+  it('keeps a cloud provider sign-in only when Claude uses that provider', () => {
+    expect(isAgentEnv('AWS_SECRET_ACCESS_KEY', {})).toBe(false)
+    expect(isAgentEnv('AWS_SECRET_ACCESS_KEY', { CLAUDE_CODE_USE_BEDROCK: '1' })).toBe(true)
+    expect(isAgentEnv('GOOGLE_APPLICATION_CREDENTIALS', { CLAUDE_CODE_USE_VERTEX: '1' })).toBe(true)
+  })
+
   it('matches names case-insensitively, as Windows does', () => {
-    expect(isHostCredentialEnv('orca_user_data_path')).toBe(true)
-    expect(isHostCredentialEnv('Gh_Token')).toBe(true)
+    expect(isAgentEnv('orca_user_data_path', {})).toBe(false)
+    expect(isAgentEnv('Path', {})).toBe(true)
   })
 })
 

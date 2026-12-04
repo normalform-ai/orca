@@ -7,6 +7,9 @@ import type { ClaudeSessionRestrictor } from './clauz3-claude-restricted-part'
 import type { Clauz3SessionRegistration } from './clauz3-approval-broker'
 import { registerClauz3Session } from './clauz3-approvals'
 import { restrictClaudeOptions } from './clauz3-claude-restriction'
+import { startClauz3BridgeProxy } from './clauz3-bridge-proxy'
+import { sealStructuredSessionChild } from '../runtime/agent-session/environment/structured-session-child-env'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   startClauz3EmbeddedSession,
   type Clauz3EmbeddedSession,
@@ -19,6 +22,21 @@ export type Clauz3ClaudeSessionDeps = {
   clauz3Command: () => string | undefined
   start?: (start: Clauz3EmbeddedStart) => Promise<Clauz3EmbeddedSession>
   register?: (registration: Clauz3SessionRegistration) => void
+  startBridge?: typeof startClauz3BridgeProxy
+  /** The chat's Orca identity and CLI routing, as the seal gives a native chat's child. */
+  sessionIdentity?: (sessionId: string, env: Record<string, string>) => Record<string, string>
+}
+
+/** What the seal names a chat's child (`ORCA_AGENT_SESSION_ID`, the CLI), without its spawn token:
+ *  the bridge acts for the chat, but it is not the chat's provider process. */
+function sealedIdentity(sessionId: string, env: Record<string, string>): Record<string, string> {
+  const { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: _token, ...sealed } = sealStructuredSessionChild({
+    sessionId,
+    spawnToken: '',
+    env,
+    inheritedEnvToDelete: []
+  }).env
+  return sealed
 }
 
 /** The agent's environment without the variables clauz3 scrubs from its own launches. */
@@ -34,14 +52,16 @@ export function withoutUnsetEnv(
   )
 }
 
-/** Each chat's running embedded session; a chat's next launch replaces its last one. */
-const running = new Map<string, Clauz3EmbeddedSession>()
+/** Each chat's running embedded session and bridge; a chat's next launch replaces its last one. */
+const running = new Map<string, { stop: () => void }>()
 
 export function clauz3ClaudeSessionRestrictor(
   deps: Clauz3ClaudeSessionDeps
 ): ClaudeSessionRestrictor {
   const start = deps.start ?? startClauz3EmbeddedSession
   const register = deps.register ?? registerClauz3Session
+  const startBridge = deps.startBridge ?? startClauz3BridgeProxy
+  const identity = deps.sessionIdentity ?? sealedIdentity
   return async ({ restriction, sessionId, workspaceId, cwd, env, options }) => {
     running.get(sessionId)?.stop()
     running.delete(sessionId)
@@ -53,9 +73,28 @@ export function clauz3ClaudeSessionRestrictor(
       // refuses to start without it, so a folder without the library fails closed.
       policyPath: restriction.policyPath ?? join(cwd, CLAUZ3_WORKER_POLICY)
     })
-    running.set(sessionId, session)
+    // The bridge runs the approved programs' effects: Orca starts it with the trusted environment
+    // and the chat's identity, outside the agent's process tree (clauz3-bridge-proxy).
+    const bridge = await startBridge({
+      name: session.spec.mcpServerName,
+      command: session.spec.mcpServer.command,
+      args: session.spec.mcpServer.args,
+      cwd,
+      env: { ...identity(sessionId, env), ...session.spec.mcpServer.env }
+    }).catch((error: unknown) => {
+      session.stop()
+      throw error
+    })
+    const entry = {
+      stop: () => {
+        bridge.stop()
+        session.stop()
+      }
+    }
+    running.set(sessionId, entry)
     void session.exited.then(() => {
-      if (running.get(sessionId) === session) {
+      bridge.stop()
+      if (running.get(sessionId) === entry) {
         running.delete(sessionId)
       }
     })
@@ -70,7 +109,7 @@ export function clauz3ClaudeSessionRestrictor(
       `[clauz3] restricted chat ${sessionId}${restriction.botId ? ` (bot ${restriction.botId})` : ''}: clauz3 session ${session.spec.sessionId}`
     )
     return {
-      options: restrictClaudeOptions(options, session.spec),
+      options: restrictClaudeOptions(options, session.spec, bridge.server),
       env: { ...withoutUnsetEnv(env, session.spec.envUnset), ...session.spec.agentEnv }
     }
   }
