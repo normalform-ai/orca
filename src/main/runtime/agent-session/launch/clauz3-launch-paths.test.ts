@@ -33,7 +33,7 @@ import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-
 const RESTRICTED = {
   agentSessionModes: { claude: 'clauz3-restricted' as const }
 }
-const WRAPPED = `clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
+const WRAPPED = `PATH='/shim':"$PATH" clauz3 start claude --policy ${CLAUZ3_WORKER_POLICY}`
 const PIPE = "3>'/private/tmp/orca-clauz3-x/approver-key'"
 // The approver-key handoff, faked: no FIFO, and a key that never arrives registers nothing.
 const HANDOFF: RestrictedSessionLaunchDeps = {
@@ -43,7 +43,8 @@ const HANDOFF: RestrictedSessionLaunchDeps = {
     registration: new Promise(() => {})
   }),
   registerSession: () => {},
-  reportHandoffFailure: () => {}
+  reportHandoffFailure: () => {},
+  prepareAgentShim: async () => ({ dir: '/shim' })
 }
 
 describe('terminal (PTY) launch paths are wrapped', () => {
@@ -73,7 +74,9 @@ describe('terminal (PTY) launch paths are wrapped', () => {
       'darwin',
       HANDOFF
     )
-    expect(result.command).toBe(`${WRAPPED} --no-browser --approver-key-fd 3 --prompt hi ${PIPE}`)
+    expect(result.command).toBe(
+      `${WRAPPED} --no-browser --approver-key-fd 3 --bridge-outside-agent --prompt hi ${PIPE}`
+    )
   })
 
   it('a plain shell is left alone', async () => {

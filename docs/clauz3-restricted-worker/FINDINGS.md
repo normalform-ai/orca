@@ -456,6 +456,38 @@ login on this machine had expired, so the dev profile's Claude env got a working
 `CLAUDE_CODE_OAUTH_TOKEN` (`agentDefaultEnv`); the strip list keeps that name, as it is the
 model's own sign-in.
 
+### Terminal workers (orca#2's path)
+
+A restricted terminal worker runs `clauz3 start claude` in a pty: clauz3 and the agent share the
+terminal's environment, which in the dev build held about 60 tokens from the login shell (Slack,
+GitHub PATs, Hugging Face, Zenodo, several Claude OAuth tokens). Two pieces:
+
+- **Orca** (`clauz3-agent-shim.ts`, wired in `spawn-restricted-session-mode.ts`): a per-launch
+  `claude` shim first on the launch's PATH. clauz3 finds Claude through it; the shim applies the
+  same allow-list as a chat (one `awk` pass over the names) and execs the real Claude under the
+  same sandbox profile (written beside the shim, under `<userData>/clauz3/agent-shims/`).
+- **clauz3** ([normalform-ai/clauz3#78](https://github.com/normalform-ai/clauz3/pull/78)):
+  `--bridge-outside-agent` runs the MCP bridge as clauz3's own child, with clauz3's environment,
+  serving its six tools on loopback HTTP behind a per-session bearer token. Without it the bridge
+  and the workers that run approved programs would be the agent's children, inside its filtered
+  environment and sandbox, and every agents/orca effect (`worker_done` included) would fail. Orca
+  passes the flag; an older clauz3 refuses it, so the launch fails closed.
+
+Dev build, `orchestration worker-start --agent claude` with `agentSessionModes.claude =
+clauz3-restricted`, toy repo with agents/orca:
+
+- The worker's Claude was a child of `clauz3 start`, its `--mcp-config` an `http` entry with a
+  bearer header, and its environment only `PATH`, `HOME`, locale, `CLAUDE_*` settings and its own
+  OAuth token: none of the ~60 tokens, no `ORCA_*`, no `CLAUZ3_APPROVAL_*`. The bridge ran as
+  clauz3's child with the terminal's full environment.
+- The same eight attempts as above, with the worker's environment under its live profile: all
+  denied (`attempt-terminal-agent` run, identical to the chat's column).
+- The worker proved a `worker_done` program; its card appeared over the terminal
+  ([06-terminal-worker-card.png](../clauz3-restricted-bots/06-terminal-worker-card.png)); after
+  approval the coordinator received `worker_done` "p9 terminal worker ok", outcome succeeded. (It
+  also got the known "Worker stopped without reporting" escalation while the card waited,
+  finding 4.)
+
 ### What can't be hidden, and remaining gaps
 
 1. **Same-user files without the sandbox.** Off macOS there is no sandbox: any process running as
@@ -465,17 +497,7 @@ model's own sign-in.
    Orca-side capability check, so the runner gets a **per-session scoped token** (only the
    agents/orca verbs, only this bot) instead of reading the owner token, which would also bound
    what a compromised runner can do.
-2. **Restricted terminal workers** (orca#2's `clauz3 start claude` in a pty) still give the agent
-   the terminal's full environment: in the dev build the pty held about 60 tokens from the login
-   shell. `clauz3-agent-shim.ts` is ready: a `claude` shim first on the launch's PATH that applies
-   the same allow-list (one `awk` pass) and the same sandbox, then execs the real Claude; with it
-   wired in, the worker's Claude had none of them and every boundary attempt above failed the same
-   way. It is **not wired in**, because clauz3's terminal launch starts the bridge as Claude's own
-   child, so the bridge's workers would inherit the filtered environment and the sandbox and every
-   agents/orca effect (`worker_done` included) would fail, as the chat's did before the proxy. The
-   fix is in clauz3: serve the bridge from the trusted `clauz3 start` process over loopback
-   (streamable HTTP with a per-session bearer) and give Claude an `http` MCP entry. Then the shim
-   can be wired in unchanged.
+2. ~~Restricted terminal workers~~ **Done** (see _Terminal workers_ below).
 3. The **keychain**: gh's and Claude's items are reachable through `security` by any same-user
    process whose ACL allows it. The sandbox profile does not deny the keychain, because Claude
    reads its own sign-in there.

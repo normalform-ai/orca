@@ -11,11 +11,20 @@ import {
   type Clauz3LaunchHandoff
 } from '../../../clauz3/clauz3-launch-handoff'
 import { registerClauz3Session } from '../../../clauz3/clauz3-approvals'
+import {
+  prepareRestrictedAgentShim,
+  type RestrictedAgentShim
+} from '../../../clauz3/clauz3-agent-shim'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { Clauz3SessionRegistration } from '../../../clauz3/clauz3-approval-broker'
 
 type AgentSpawnArgs = {
   launchAgent?: TuiAgent
   command?: string
+  cwd?: string
   env?: Record<string, string>
   worktreeId?: string
   tabId?: string
@@ -26,6 +35,8 @@ export type RestrictedSessionLaunchDeps = {
   prepareHandoff: (args: AgentSpawnArgs, agent: string) => Promise<Clauz3LaunchHandoff>
   registerSession: (registration: Clauz3SessionRegistration) => void
   reportHandoffFailure: (error: unknown) => void
+  /** The `claude` shim that starts the agent without the host's credentials (clauz3-agent-shim). */
+  prepareAgentShim: (args: AgentSpawnArgs) => Promise<RestrictedAgentShim>
 }
 
 const defaultDeps: RestrictedSessionLaunchDeps = {
@@ -34,8 +45,24 @@ const defaultDeps: RestrictedSessionLaunchDeps = {
   reportHandoffFailure: (error) =>
     console.error(
       `[clauz3] approver key handoff failed, so Orca will not offer approvals for this session (clauz3 needs --approver-key-fd, normalform-ai/clauz3#62): ${String(error)}`
-    )
+    ),
+  prepareAgentShim: (args) =>
+    prepareRestrictedAgentShim({
+      root: join(getProfileUserDataPath(), 'clauz3'),
+      cwd: args.cwd || homedir(),
+      env: { ...definedProcessEnv(), ...args.env }
+    })
 }
+
+function definedProcessEnv(): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+}
+
+/** clauz3 runs the bridge (and the workers that run approved programs) itself, outside the agent,
+ *  so the shim's filtered environment and sandbox reach the agent alone (normalform-ai/clauz3#78). */
+const BRIDGE_OUTSIDE_AGENT = '--bridge-outside-agent'
 
 /**
  * Rewrite an agent launch as a restricted clauz3 session when the agent's session mode asks for
@@ -72,13 +99,15 @@ export async function applyRestrictedSessionMode<Args extends AgentSpawnArgs>(
   if (!probe.ok) {
     throw new Error(`clauz3 restricted session refused: ${probe.error}`)
   }
+  const shim = await deps.prepareAgentShim(args)
   const handoff = await deps.prepareHandoff(args, launchAgent)
   const wrapped = toClauz3RestrictedCommand(
     command,
     shell,
-    // Needs clauz3 main (8468da1+), which has --approver-key-fd (normalform-ai/clauz3#62).
+    // Needs clauz3 with --approver-key-fd (normalform-ai/clauz3#62) and --bridge-outside-agent
+    // (#78); an older clauz3 refuses the flag, so the launch fails closed.
     settings?.clauz3Command || undefined,
-    handoff.startArgs
+    [...handoff.startArgs, BRIDGE_OUTSIDE_AGENT]
   )
   if (!wrapped.ok) {
     throw new Error(`clauz3 restricted session refused: ${wrapped.error}`)
@@ -88,5 +117,8 @@ export async function applyRestrictedSessionMode<Args extends AgentSpawnArgs>(
   console.log(
     `[clauz3] restricted launch for ${launchAgent}; dropped Claude flags: ${wrapped.dropped.join(' ') || 'none'}`
   )
-  return { ...args, command: `${wrapped.command} ${handoff.redirect}` }
+  // clauz3 keeps the pty's environment for itself and its bridge; the shim first on its PATH is
+  // the `claude` it starts, which drops the host's credentials before the real Claude runs.
+  const path = `PATH=${quoteStartupArg(shim.dir, 'posix')}:"$PATH"`
+  return { ...args, command: `${path} ${wrapped.command} ${handoff.redirect}` }
 }
