@@ -1,3 +1,5 @@
+import { sandboxedProcess, type ClaudeRestrictedSpawn } from '../../clauz3/clauz3-agent-sandbox'
+import { withoutHostCredentials } from '../../clauz3/clauz3-agent-env'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { awaitProviderChildSpawn, type ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
@@ -83,6 +85,7 @@ export function createClaudeCodeProcessSpawn(
     relayChatKey?: string
     /** Its MCP servers, keyed in the relay's note so a reattach knows the set it launched with. */
     options?: { mcpServers?: Readonly<Record<string, McpServerConfig>> }
+    restricted?: ClaudeRestrictedSpawn
   },
   onStdout?: (chunk: Buffer | string) => void
 ): ClaudeCodeProcessSpawn {
@@ -98,11 +101,12 @@ export function createClaudeCodeProcessSpawn(
       const script = launch && /\.(?:js|mjs|ts|tsx|jsx)$/.test(launch.pathToClaudeCodeExecutable)
       args.splice(script ? 1 : 0, 0, ...(launch?.prefixArgs ?? []))
       const processLaunch = {
-        command: options.command,
-        args,
+        ...sandboxedProcess(options.command, args, launch?.restricted?.sandboxProfile ?? null),
         ...(options.cwd === undefined ? {} : { cwd: options.cwd })
       }
-      const inheritedEnv = withOrcaClaudeChatEntrypoint(definedEnv(options.env), platform)
+      const env = withOrcaClaudeChatEntrypoint(definedEnv(options.env), platform)
+      // A restricted clauz3 session's child gets none of the host's credentials.
+      const inheritedEnv = launch?.restricted ? withoutHostCredentials(env) : env
       // SDK abort would kill the child outside Orca's ladder, losing observed exit proof.
       const direct = (): ManagedProviderProcess =>
         spawnManagedProviderProcess(processLaunch, {

@@ -50,10 +50,20 @@ describe('restrictedClaudeLaunchPart', () => {
       options: { permissionMode: 'dontAsk' as const, tools: [] },
       env: { PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }
     }))
-    const part = restrictedClaudeLaunchPart(async () => native, restrict)
+    const sandbox = vi.fn(() => '(version 1)')
+    const part = restrictedClaudeLaunchPart(async () => native, restrict, sandbox)
     const result = await part(basisWith(RESTRICTION), IDENTITY)
     expect(result.restricted).toBe(true)
     expect(result.launch.options).toEqual({ permissionMode: 'dontAsk', tools: [] })
+    // The child is spawned without the host's credentials, under the sandbox profile.
+    expect(result.launch.restricted).toEqual({ sandboxProfile: '(version 1)' })
+    expect(sandbox).toHaveBeenCalledWith({
+      cwd: '/bots/dev',
+      claudeConfigDir: native.launch.claudeConfigDir,
+      env: native.env
+    })
+    // Never relayed to the terminal daemon, whose environment it would inherit.
+    expect(result.launch.appBoundGrants).toBe(true)
     expect(result.env).toEqual({ PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' })
     expect(restrict).toHaveBeenCalledWith({
       restriction: RESTRICTION,

@@ -51,6 +51,8 @@ export type ClaudeStreamJsonLaunch = {
   env?: Record<string, string>
   /** Delete these keys after merging inherited and launch env. */
   envToDelete?: readonly string[]
+  /** A restricted clauz3 session (clauz3-claude-restricted-part). */
+  restricted?: { sandboxProfile: string | null }
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
 }
