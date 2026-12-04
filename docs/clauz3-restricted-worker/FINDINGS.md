@@ -488,6 +488,31 @@ clauz3-restricted`, toy repo with agents/orca:
   also got the known "Worker stopped without reporting" escalation while the card waited,
   finding 4.)
 
+### Slack as the bot (step 3)
+
+- **clauz3-tools-slack** ([normalform-ai/clauz3-tools-slack#3](https://github.com/normalform-ai/clauz3-tools-slack/pull/3)):
+  with `CLAUZ3_SLACK_BACKEND=orca`, `slack_send_message`, `slack_reply_thread`,
+  `slack_read_messages` and `slack_read_thread` call `orca slack post|read|check` (text on
+  stdin) instead of the Slack Web API. `slack_list_channels` and `slack_search_messages` are
+  refused there. Orca acts as the bot's own Slack app, only where the bot already is, so **no Slack
+  token exists in clauz3** and none can reach the agent. Tested against a fake `orca`.
+- **Orca** sets `CLAUZ3_SLACK_BACKEND=orca` in the bridge's environment for a bot chat
+  (`clauz3-claude-session.ts`, with a test). The bridge already has the chat's identity, which is
+  how `orca slack` knows which bot is posting.
+- **Not demonstrated live**: a post would go into a real Slack workspace. Steps for the demo:
+  1. In an isolated dev build, connect the toy bot to Slack: bot settings → Slack → set up its
+     Slack app in the chosen workspace, and invite the bot to a test channel (say `#orca-p9-test`).
+  2. In the bot's folder: `clauz3 install gh:normalform-ai/clauz3-tools-slack` (with #3).
+  3. Turn on **Restricted clauz3 session** for the bot and ask in its chat: _"Post 'P9 check'
+     in #orca-p9-test through one clauz3 program with only_post_to_channels(["#orca-p9-test"])
+     and messages_at_most(1)."_
+  4. Approve the card. Expect the post in Slack from the bot's app, and the bot's Claude
+     environment (`ps eww`) to hold no `SLACK_*` or `CLAUZ3_*_SLACK_TOKEN`.
+  5. Ask it to post in another channel: the proof should fail `only_post_to_channels`, or
+     `orca slack` should refuse a channel the bot is not in.
+- Follow-up: map the bot rule "only post in #release" to `only_post_to_channels` in the bot's
+  policy (today it stays advisory).
+
 ### What can't be hidden, and remaining gaps
 
 1. **Same-user files without the sandbox.** Off macOS there is no sandbox: any process running as

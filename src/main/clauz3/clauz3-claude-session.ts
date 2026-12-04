@@ -80,7 +80,13 @@ export function clauz3ClaudeSessionRestrictor(
       command: session.spec.mcpServer.command,
       args: session.spec.mcpServer.args,
       cwd,
-      env: { ...identity(sessionId, env), ...session.spec.mcpServer.env }
+      env: {
+        ...identity(sessionId, env),
+        // A bot's Slack effects act as its own Slack app through `orca slack`; its token stays in
+        // Orca (clauz3-tools-slack's orca backend).
+        ...(restriction.botId ? { CLAUZ3_SLACK_BACKEND: 'orca' } : {}),
+        ...session.spec.mcpServer.env
+      }
     }).catch((error: unknown) => {
       session.stop()
       throw error
