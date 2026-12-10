@@ -122,8 +122,9 @@ export type StructuredAgentLaunchBasis = {
   toolFree: boolean
   /** `agent.session.before` restricted this start: the part must replace the agent's tool surface
    *  with the restriction's and return `restricted: true`, or the launch is refused. It gets no
-   *  tool servers, visuals or linked skills. */
-  restriction: StructuredSessionRestriction | null
+   *  tool servers, visuals or linked skills. Absent or null: an unrestricted start. Enforced by
+   *  the composition from its own decision, not from this field. */
+  restriction?: StructuredSessionRestriction | null
 }
 
 export type StructuredLaunchRequest = {
