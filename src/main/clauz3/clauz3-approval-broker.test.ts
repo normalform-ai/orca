@@ -187,6 +187,17 @@ describe('Clauz3ApprovalBroker', () => {
     expect(service.posts).toHaveLength(0)
   })
 
+  it('shows the attested asker, and binds the decision to it (C3)', async () => {
+    const record = service.add(request({ asker: { kind: 'member', name: 'Dana', via: 'Slack' } }))
+    const card = await shownCard()
+    expect(card.asker).toBe('Dana (member) via Slack')
+    // Re-attributed after display: the card no longer shows what the person would approve.
+    record.asker = { kind: 'owner' }
+    const result = await broker.decide({ cardId: card.cardId, decision: 'approved_once' })
+    expect(result).toMatchObject({ ok: false, reason: 'changed' })
+    expect(service.posts).toHaveLength(0)
+  })
+
   it('maps a 409 for a request decided between re-read and POST to decided', async () => {
     service.add(request())
     const card = await shownCard()
