@@ -102,15 +102,27 @@ export function clauz3ClaudeSessionRestrictor(
       policyPath: restriction.policyPath ?? join(cwd, CLAUZ3_WORKER_POLICY)
     })
     // C3: before each run, Orca tells the service who asked for this turn's work with the approver
-    // key; the request the run submits carries it to the card, the policy and the receipt.
+    // key; the request the run submits carries it to the card, the policy and the receipt. The
+    // asker is service-wide, so when the chat's last run in flight returns Orca clears it: a
+    // submission that arrives later is unattested, never stamped with whoever asks next.
     const service = serviceClient(session.origin, session.key)
-    const beforeRun = async (): Promise<void> => {
+    let inFlight = 0
+    const aroundRun = async <T>(run: () => Promise<T>): Promise<T> => {
       await service.setAsker(await turnAsker(deps, sessionId, restriction.botId))
+      inFlight += 1
+      try {
+        return await run()
+      } finally {
+        inFlight -= 1
+        if (inFlight === 0) {
+          await service.setAsker(null)
+        }
+      }
     }
     // The bridge runs the approved programs' effects: Orca starts it with the trusted environment
     // and the chat's identity, outside the agent's process tree (clauz3-bridge-proxy).
     const bridge = await startBridge({
-      beforeRun,
+      aroundRun,
       name: session.spec.mcpServerName,
       command: session.spec.mcpServer.command,
       args: session.spec.mcpServer.args,

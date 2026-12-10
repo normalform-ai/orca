@@ -154,7 +154,8 @@ from the model. The least trusted kind wins:
 | Another bot's request                                 | `bot`                                                                        |
 | An unknown asker, or a paired device Orca can't place | none: the card says **Asker not attested** and no asker rule applies         |
 
-A run whose asker Orca can't read, or that the service refuses (a clauz3 without `/api/asker`), fails
+The asker is service-wide in clauz3, so Orca clears it when the chat's last run in flight returns: a
+submission that arrives later is unattested, never stamped with whoever asks next. A run whose asker Orca can't read, or that the service refuses (a clauz3 without `/api/asker`), fails
 before any program is submitted. The asker is one of the card's shown fields, so a request
 re-attributed after display needs a new card.
 

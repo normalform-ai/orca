@@ -54,7 +54,7 @@ describe('clauz3ClaudeSessionRestrictor', () => {
       options: CLAUDE_STRUCTURED_BASE_OPTIONS
     })
     expect(startBridge).toHaveBeenCalledWith({
-      beforeRun: expect.any(Function),
+      aroundRun: expect.any(Function),
       name: 'clauz3',
       command: '/venv/bin/python',
       args: ['-m', 'clauz3.sessions.tools', '/bots/dev'],
@@ -70,21 +70,25 @@ describe('clauz3ClaudeSessionRestrictor', () => {
     expect(JSON.stringify(result.options)).not.toContain('submission-token-0123')
   })
 
-  type BeforeRun = () => Promise<void>
+  type AroundRun = <T>(run: () => Promise<T>) => Promise<T>
 
   async function beforeRunOf(input: {
     botId: string | null
     botTurnAsker?: (sessionId: string) => Promise<Clauz3Asker | null>
     setAsker?: (asker: Clauz3Asker | null) => Promise<void>
-  }): Promise<{ beforeRun: BeforeRun; clients: [string, string][] }> {
-    let beforeRun: BeforeRun | undefined
+  }): Promise<{
+    beforeRun: () => Promise<string>
+    aroundRun: AroundRun
+    clients: [string, string][]
+  }> {
+    let aroundRun: AroundRun | undefined
     const clients: [string, string][] = []
     const restrict = clauz3ClaudeSessionRestrictor({
       clauz3Command: () => '/venv/bin/clauz3',
       start: async () => session(),
       register: () => {},
       startBridge: async (bridge) => {
-        beforeRun = bridge.beforeRun
+        aroundRun = bridge.aroundRun
         return { server: SERVER, stop: vi.fn() }
       },
       sessionIdentity: () => ({}),
@@ -106,7 +110,7 @@ describe('clauz3ClaudeSessionRestrictor', () => {
       env: {},
       options: CLAUDE_STRUCTURED_BASE_OPTIONS
     })
-    return { beforeRun: beforeRun!, clients }
+    return { beforeRun: () => aroundRun!(async () => 'ran'), aroundRun: aroundRun!, clients }
   }
 
   it("attests a bot turn's asker with the approver key before each run", async () => {
@@ -127,14 +131,38 @@ describe('clauz3ClaudeSessionRestrictor', () => {
     expect(setAsker).not.toHaveBeenCalled()
     await beforeRun()
     expect(botTurnAsker).toHaveBeenCalledWith('chat-1')
-    expect(setAsker).toHaveBeenCalledWith(dana)
+    // Attested for the run, then cleared when it returns: a late submission is unattested.
+    expect(setAsker.mock.calls).toEqual([[dana], [null]])
+  })
+
+  it('clears the asker only when the last run in flight returns, and when a run fails', async () => {
+    const setAsker = vi.fn(async (_asker: Clauz3Asker | null) => {})
+    const { aroundRun } = await beforeRunOf({
+      botId: 'bot_1',
+      botTurnAsker: async () => ({ kind: 'owner' }),
+      setAsker
+    })
+    let finishFirst: () => void = () => {}
+    const first = aroundRun(() => new Promise<void>((resolve) => (finishFirst = resolve)))
+    await vi.waitFor(() => expect(setAsker).toHaveBeenCalledTimes(1))
+    await aroundRun(async () => {})
+    expect(setAsker.mock.calls).toEqual([[{ kind: 'owner' }], [{ kind: 'owner' }]])
+    finishFirst()
+    await first
+    expect(setAsker.mock.calls.at(-1)).toEqual([null])
+    await expect(
+      aroundRun(async () => {
+        throw new Error('bridge exited')
+      })
+    ).rejects.toThrow('bridge exited')
+    expect(setAsker.mock.calls.at(-1)).toEqual([null])
   })
 
   it("attests the owner in the owner's own restricted chat", async () => {
     const setAsker = vi.fn(async () => {})
     const { beforeRun } = await beforeRunOf({ botId: null, setAsker })
     await beforeRun()
-    expect(setAsker).toHaveBeenCalledWith({ kind: 'owner' })
+    expect(setAsker).toHaveBeenNthCalledWith(1, { kind: 'owner' })
   })
 
   it('fails the run when the asker cannot be read or the service refuses it', async () => {
