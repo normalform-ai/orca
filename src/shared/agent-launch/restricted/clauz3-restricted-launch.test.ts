@@ -22,6 +22,8 @@ describe('toClauz3RestrictedCommand', () => {
       `${START} --prompt go`
     ],
     ["FOO='a b' claude", `FOO='a b' ${START}`],
+    // Upstream's executable finder reads env's options; the prefix stays on the trusted clauz3 side.
+    ['env -u CLAUDECODE claude', `env -u CLAUDECODE ${START}`],
     ['/opt/bin/claude -- "it\'s"', `${START} --prompt 'it'"'"'s'`]
   ])('%s', (input, expected) => {
     const result = toClauz3RestrictedCommand(input, 'posix')
@@ -41,7 +43,6 @@ describe('toClauz3RestrictedCommand', () => {
     ['claude -c', /clauz3 resume/],
     ['unset X; claude', /does not start claude/],
     ['claude && rm -rf x', /compound/],
-    ['env -u CLAUDECODE claude', /does not start claude/],
     ['codex', /does not start claude/]
   ])('refuses %s', (input, error) => {
     const result = toClauz3RestrictedCommand(input, 'posix')
