@@ -7,11 +7,15 @@ import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session
 import { Clauz3BotSettingsStore } from './clauz3-bot-settings'
 import { clauz3ClaudeSessionRestrictor } from './clauz3-claude-session'
 import { clauz3SessionBefore } from './clauz3-session-before'
+import type { BotActingTurn } from '../bots/bot-request-asker'
+import { clauz3AskerOfTurn } from './clauz3-turn-asker'
 
 export function clauz3StructuredSessionDeps(input: {
   userData: string
   settings: () => AgentSessionModeSettings | null | undefined
   bots: () => readonly Bot[]
+  /** Whom a bot chat's running turn acts for, as Orca recorded it (readBotTurn). */
+  readBotActingTurn: (sessionId: string) => Promise<BotActingTurn>
 }): Required<
   Pick<StructuredAgentSessionRuntimeDeps, 'structuredSessionBefore' | 'restrictClaudeSession'>
 > {
@@ -28,7 +32,8 @@ export function clauz3StructuredSessionDeps(input: {
       botPolicyPath: (botId) => store.policyPath(botId)
     }),
     restrictClaudeSession: clauz3ClaudeSessionRestrictor({
-      clauz3Command: () => input.settings()?.clauz3Command
+      clauz3Command: () => input.settings()?.clauz3Command,
+      botTurnAsker: async (sessionId) => clauz3AskerOfTurn(await input.readBotActingTurn(sessionId))
     })
   }
 }

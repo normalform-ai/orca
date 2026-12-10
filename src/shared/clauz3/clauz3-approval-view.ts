@@ -6,6 +6,8 @@
  * (later) mobile only display it.
  */
 
+import { describeClauz3Asker } from './clauz3-asker'
+
 export type Clauz3CoverageStatus = 'covered' | 'recommended_gap' | 'silent_gap' | 'required_gap'
 
 /** Severity rank, as clauz3's `_COVERAGE_SEVERITY`: gaps sort above covered; required is loudest. */
@@ -80,6 +82,9 @@ export type Clauz3ApprovalCardView = {
   program: string
   programSha256: string
   programLineCount: number
+  /** Who asked for this work, as the host attested it to clauz3 (C3): "Dana (member) via Slack
+   *  channel"; null when the request carries no attested asker. */
+  asker: string | null
   guarantees: Clauz3GuaranteeView[]
   coverage: Clauz3CoverageView[]
   mockDeclarations: Clauz3MockDeclarationsView | null
@@ -308,6 +313,7 @@ export function buildClauz3ApprovalCardView(args: {
     program,
     programSha256: typeof record.program_sha256 === 'string' ? record.program_sha256 : '',
     programLineCount: program ? program.replace(/\n$/, '').split('\n').length : 0,
+    asker: describeClauz3Asker(record.asker),
     guarantees: guaranteeViews(record),
     coverage: coverageViews(record.coverage),
     mockDeclarations: mockDeclarationsView(record.library_mock_declarations),

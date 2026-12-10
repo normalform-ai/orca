@@ -34725,6 +34725,8 @@
       "saved": "Decision saved.",
       "regionLabel": "clauz3 approval request",
       "waiting": "{{agent}} is waiting for your approval",
+      "askedBy": "Asked by {{asker}}",
+      "askerNotAttested": "Asker not attested",
       "target": "Target",
       "programHash": "program_sha256",
       "copyHash": "Copy program_sha256",

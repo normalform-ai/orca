@@ -1474,6 +1474,8 @@
     "browserExtensions.unsupported.line",
     "clauz3.approvals.alwaysAllow",
     "clauz3.approvals.approveOnce",
+    "clauz3.approvals.askedBy",
+    "clauz3.approvals.askerNotAttested",
     "clauz3.approvals.cancel",
     "clauz3.approvals.cannotApprove",
     "clauz3.approvals.confirmAlways",

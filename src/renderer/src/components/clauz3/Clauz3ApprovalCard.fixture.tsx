@@ -24,6 +24,7 @@ const SHA = '3f1c9a0b7e2d4c5f8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f7'
 
 const record = {
   request_id: 'clr_3f1c9a0b7e2d',
+  asker: { kind: 'member', name: 'Dana', via: 'Slack channel' },
   program_sha256: SHA,
   target: 'main',
   program: PROGRAM,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { approveBlockers, coverageViews, guaranteeViews } from './clauz3-approval-view'
+import { describeClauz3Asker } from './clauz3-asker'
 
 // Expectations are clauz3's own text: approvals/service.py `_render_coverage` / `_coverage_detail`.
 describe('coverageViews (parity with clauz3 _render_coverage)', () => {
@@ -84,5 +85,18 @@ describe('approveBlockers', () => {
     expect(
       approveBlockers({ program: 'x', program_sha256: sha, coverage: [{ status: 'odd' }] }, sha)
     ).toEqual(['Unknown coverage status: odd.'])
+  })
+})
+
+describe('describeClauz3Asker (parity with clauz3 describe_asker)', () => {
+  it.each([
+    [{ kind: 'member', name: 'Dana', via: 'Slack #ops' }, 'Dana (member) via Slack #ops'],
+    [{ kind: 'owner' }, 'owner'],
+    [{ kind: 'bot', via: 'Orca' }, 'bot via Orca'],
+    [{ kind: 'admin', name: 'Mallory' }, null],
+    [undefined, null],
+    ['owner', null]
+  ])('%j → %s', (asker, expected) => {
+    expect(describeClauz3Asker(asker)).toBe(expected)
   })
 })

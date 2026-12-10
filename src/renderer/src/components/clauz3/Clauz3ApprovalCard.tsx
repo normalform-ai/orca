@@ -139,6 +139,13 @@ export function Clauz3ApprovalCard({
               })}
             </h2>
           </div>
+          <p className="text-xs text-muted-foreground" data-clauz3-asker>
+            {card.asker
+              ? t('clauz3.approvals.askedBy', 'Asked by {{asker}}', {
+                  asker: card.asker
+                })
+              : t('clauz3.approvals.askerNotAttested', 'Asker not attested')}
+          </p>
           <p className="text-xs text-muted-foreground">
             {t('clauz3.approvals.target', 'Target')}: <strong>{card.target}</strong> ·{' '}
             <code className="font-mono">{card.requestId}</code>

@@ -212,13 +212,16 @@ export type Clauz3BridgeProxy = {
   stop: () => void
 }
 
-/** The bridge as an in-process MCP server of the same name, forwarding each call. */
+/** The bridge as an in-process MCP server of the same name, forwarding each call. `beforeRun`
+ *  runs before each `run` is forwarded (Orca attests the turn's asker there); a rejection fails
+ *  the call, so no program is submitted without it. */
 export async function startClauz3BridgeProxy(input: {
   name: string
   command: string
   args: readonly string[]
   cwd: string
   env: Record<string, string>
+  beforeRun?: () => Promise<void>
 }): Promise<Clauz3BridgeProxy> {
   const bridge = await connectClauz3Bridge(input)
   const { createSdkMcpServer, tool } = await loadClaudeAgentSdk()
@@ -227,7 +230,12 @@ export async function startClauz3BridgeProxy(input: {
     alwaysLoad: true,
     ...(bridge.instructions ? { instructions: bridge.instructions } : {}),
     tools: bridge.tools.map(({ name, description }) =>
-      tool(name, description, bridgeToolArgs(name), async (args) => bridge.call(name, args))
+      tool(name, description, bridgeToolArgs(name), async (args) => {
+        if (name === 'run') {
+          await input.beforeRun?.()
+        }
+        return bridge.call(name, args)
+      })
     )
   })
   return { server, stop: bridge.stop }

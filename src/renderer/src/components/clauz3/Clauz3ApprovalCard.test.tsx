@@ -17,6 +17,7 @@ function card(overrides: Partial<Clauz3ApprovalCardView> = {}): Clauz3ApprovalCa
     program: 'print(1)\n',
     programSha256: 'a'.repeat(64),
     programLineCount: 2,
+    asker: 'Dana (member) via Slack channel',
     guarantees: [],
     coverage: [],
     mockDeclarations: null,
@@ -86,4 +87,16 @@ it('offers no approve or always-allow when anything could not be shown, and alwa
   )
   expect(approve(ineligible.container)).not.toBeNull()
   expect(ineligible.container.querySelector('[data-clauz3-decision="always"]')).toBeNull()
+})
+
+it('shows who asked, as the host attested it, or that nobody was attested', () => {
+  const attested = render(<Clauz3ApprovalCard card={card()} onDecide={vi.fn()} />)
+  expect(attested.container.querySelector('[data-clauz3-asker]')?.textContent).toBe(
+    'Asked by Dana (member) via Slack channel'
+  )
+  cleanup()
+  const unattested = render(<Clauz3ApprovalCard card={card({ asker: null })} onDecide={vi.fn()} />)
+  expect(unattested.container.querySelector('[data-clauz3-asker]')?.textContent).toBe(
+    'Asker not attested'
+  )
 })

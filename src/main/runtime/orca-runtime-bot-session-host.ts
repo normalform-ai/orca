@@ -19,6 +19,7 @@ import {
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
+import { readRuntimeBotActingTurn } from '../clauz3/clauz3-bot-turn-read'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
@@ -80,7 +81,11 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
           this as unknown as OrcaRuntimeService,
           sessionId
-        )
+        ),
+      // Whom a bot chat's running turn acts for: a restricted bot attests it to clauz3 (C3).
+      readBotActingTurn: (sessionId: string) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
+        readRuntimeBotActingTurn(this as unknown as OrcaRuntimeService, sessionId)
     }
   }
 
