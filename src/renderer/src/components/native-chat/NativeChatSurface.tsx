@@ -24,7 +24,7 @@ export function NativeChatSurface({
   working,
   children,
   className,
-  clauz3PaneKey,
+  clauz3Pane,
   ...dataAttributes
 }: {
   surface: NativeChatSurfaceState
@@ -32,8 +32,9 @@ export function NativeChatSurface({
   children: ReactNode
   /** Extra root classes, e.g. the size container a structured chat's worker dock measures. */
   className?: string
-  /** A visible chat's pane: its clauz3 approval cards dock over it. */
-  clauz3PaneKey?: string | null
+  /** A visible chat's pane and workspace: its clauz3 approval cards dock over it, with those of
+   *  its workspace's chats that are not on screen. */
+  clauz3Pane?: { paneKey: string; worktreeId: string | null } | null
 } & Record<`data-${string}`, string | undefined>): React.JSX.Element {
   const {
     rootRef,
@@ -81,7 +82,9 @@ export function NativeChatSurface({
       </SyntaxColorSchemeContext.Provider>
 
       {menu}
-      {clauz3PaneKey ? <Clauz3ChatApprovalDock paneKey={clauz3PaneKey} /> : null}
+      {clauz3Pane ? (
+        <Clauz3ChatApprovalDock paneKey={clauz3Pane.paneKey} worktreeId={clauz3Pane.worktreeId} />
+      ) : null}
       <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />
       <NativeChatVideoNotesHost root={rootRef} />
     </div>

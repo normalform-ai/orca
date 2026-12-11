@@ -9,7 +9,9 @@ import { Clauz3ApprovalCard } from './Clauz3ApprovalCard'
 import {
   consumeClauz3Reveal,
   useClauz3ApprovalCards,
-  useClauz3RevealCardId
+  useClauz3RevealCardId,
+  useShownClauz3ChatPanes,
+  useShownClauz3ChatPane
 } from './clauz3-approvals-store'
 
 type DockPane = { id: number; leafId: string; container: HTMLElement }
@@ -167,8 +169,37 @@ export function Clauz3ApprovalPanePortals({
   )
 }
 
+/**
+ * Cards for a visible chat: its own, plus those of its workspace whose own chat is not on screen.
+ * A bot's automation run or another bot's request runs in a chat no one has open; its card would
+ * otherwise wait unseen until it expired.
+ */
+export function cardsForChat(
+  cards: readonly Clauz3ApprovalCardView[],
+  paneKey: string,
+  worktreeId: string | null,
+  shownPanes: ReadonlySet<string>
+): Clauz3ApprovalCardView[] {
+  return cards.filter(
+    (card) =>
+      card.session.paneKey === paneKey ||
+      (worktreeId !== null &&
+        card.session.worktreeId === worktreeId &&
+        !(card.session.paneKey && shownPanes.has(card.session.paneKey)))
+  )
+}
+
 /** The approval dock inside a native chat (a restricted chat or bot), keyed by the chat's pane. */
-export function Clauz3ChatApprovalDock({ paneKey }: { paneKey: string }): React.JSX.Element | null {
-  const cards = useClauz3ApprovalCards().filter((card) => card.session.paneKey === paneKey)
+export function Clauz3ChatApprovalDock({
+  paneKey,
+  worktreeId
+}: {
+  paneKey: string
+  /** The chat's workspace (a bot's home): cards of its chats that are not on screen show here. */
+  worktreeId: string | null
+}): React.JSX.Element | null {
+  useShownClauz3ChatPane(paneKey)
+  const shownPanes = useShownClauz3ChatPanes()
+  const cards = cardsForChat(useClauz3ApprovalCards(), paneKey, worktreeId, shownPanes)
   return cards.length > 0 ? <Clauz3ApprovalPaneDock cards={cards} /> : null
 }
