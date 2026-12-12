@@ -24,10 +24,10 @@ export type AgentSandboxResolver = (input: {
   cwd: string
   claudeConfigDir: string
   env: Readonly<Record<string, string>>
-}) => string | null
+}) => Promise<string | null>
 
-export const hostAgentSandbox: AgentSandboxResolver = (input) =>
-  process.platform === 'darwin' ? agentSandboxProfile(agentSandboxPathsFor(input)) : null
+export const hostAgentSandbox: AgentSandboxResolver = async (input) =>
+  process.platform === 'darwin' ? agentSandboxProfile(await agentSandboxPathsFor(input)) : null
 
 export function restrictedClaudeLaunchPart(
   part: StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch>,
@@ -53,7 +53,7 @@ export function restrictedClaudeLaunchPart(
     // and on macOS under a sandbox that keeps it out of Orca's and the user's credential files.
     // Its clauz3 session ends with this run, so it never moves to the terminal daemon either.
     const restricted = {
-      sandboxProfile: sandbox({
+      sandboxProfile: await sandbox({
         cwd,
         claudeConfigDir: composed.launch.claudeConfigDir,
         env: composed.env

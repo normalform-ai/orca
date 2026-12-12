@@ -50,7 +50,7 @@ describe('restrictedClaudeLaunchPart', () => {
       options: { permissionMode: 'dontAsk' as const, tools: [] },
       env: { PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }
     }))
-    const sandbox = vi.fn(() => '(version 1)')
+    const sandbox = vi.fn(async () => '(version 1)')
     const part = restrictedClaudeLaunchPart(async () => native, restrict, sandbox)
     const result = await part(basisWith(RESTRICTION), IDENTITY)
     expect(result.restricted).toBe(true)

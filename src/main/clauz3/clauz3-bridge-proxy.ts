@@ -5,25 +5,71 @@
 // the trusted environment, and hands Claude an in-process (SDK) MCP server of the same name that
 // forwards the bridge's six tools. The agent can call those tools and nothing else; it never
 // holds the bridge's environment, and the bridge's submission token leaves Claude's argv.
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
+import { spawnProcess } from '@orca/process-host'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { loadClaudeAgentSdk } from '../claude/claude-agent-sdk-loader'
 
-/** The bridge's tools and their arguments; a bridge offering anything else is refused. */
-const BRIDGE_TOOLS = {
-  run: { source: z.string() },
-  status: {},
-  tools: { query: z.string().optional(), view: z.enum(['api', 'source']).optional() },
-  libraries: { query: z.string().optional() },
-  list_skills: {},
-  read_skill: { id: z.string() }
-} as const
+/** The bridge's tools; a bridge offering anything else is refused. */
+const BRIDGE_TOOL_NAMES = [
+  'run',
+  'status',
+  'tools',
+  'libraries',
+  'list_skills',
+  'read_skill'
+] as const
 
-type BridgeTool = keyof typeof BRIDGE_TOOLS
-type JsonRpcResponse = { id?: number; result?: unknown; error?: { message?: string } }
-type CallToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
+type BridgeTool = (typeof BRIDGE_TOOL_NAMES)[number]
+
+function isBridgeTool(name: string): name is BridgeTool {
+  return BRIDGE_TOOL_NAMES.some((tool) => tool === name)
+}
+
+/** Each bridge tool's arguments, built when the proxy offers the tool. */
+function bridgeToolArgs(name: BridgeTool): z.ZodRawShape {
+  switch (name) {
+    case 'run':
+      return { source: z.string() }
+    case 'tools':
+      return { query: z.string().optional(), view: z.enum(['api', 'source']).optional() }
+    case 'libraries':
+      return { query: z.string().optional() }
+    case 'read_skill':
+      return { id: z.string() }
+    case 'status':
+    case 'list_skills':
+      return {}
+  }
+}
+
+const JsonRpcResponseSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.number().optional(),
+    result: z.unknown().optional(),
+    error: z.object({ message: z.string().optional() }).optional()
+  })
+)
+const CallToolResultSchema = lazyZodSchema(() =>
+  z.object({
+    content: z.array(z.object({ type: z.literal('text'), text: z.string() })),
+    isError: z.boolean().optional()
+  })
+)
+const InitializeResultSchema = lazyZodSchema(() =>
+  z.object({ instructions: z.string().optional() }).optional()
+)
+const ToolsListResultSchema = lazyZodSchema(() =>
+  z
+    .object({ tools: z.array(z.object({ name: z.string(), description: z.string().optional() })) })
+    .optional()
+)
+
+type JsonRpcResponse = z.infer<typeof JsonRpcResponseSchema>
+type CallToolResult = z.infer<typeof CallToolResultSchema>
 
 const INITIALIZE_TIMEOUT_MS = 180_000
 
@@ -65,8 +111,8 @@ class BridgeClient {
 
 function parseJson(line: string): JsonRpcResponse | null {
   try {
-    const value: unknown = JSON.parse(line)
-    return typeof value === 'object' && value !== null ? (value as JsonRpcResponse) : null
+    const parsed = JsonRpcResponseSchema.safeParse(JSON.parse(line))
+    return parsed.success ? parsed.data : null
   } catch {
     // The bridge writes only JSON-RPC to stdout; anything else is not a reply to us.
     return null
@@ -80,8 +126,11 @@ function asToolResult(response: JsonRpcResponse): CallToolResult {
       isError: true
     }
   }
-  // The bridge's CallToolResult passes through unchanged.
-  return response.result as CallToolResult
+  // The bridge's CallToolResult passes through unchanged; anything else is the bridge's error.
+  const result = CallToolResultSchema.safeParse(response.result)
+  return result.success
+    ? result.data
+    : { content: [{ type: 'text', text: 'clauz3 bridge sent a malformed result' }], isError: true }
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
@@ -109,10 +158,13 @@ export async function connectClauz3Bridge(input: {
   cwd: string
   env: Record<string, string>
 }): Promise<Clauz3Bridge> {
-  const child = spawn(input.command, [...input.args], {
+  const child = spawnProcess({
+    program: input.command,
+    args: input.args,
     cwd: input.cwd,
     env: input.env,
-    stdio: ['pipe', 'pipe', 'inherit']
+    stdio: ['pipe', 'pipe', 'inherit'],
+    timeoutMs: null
   })
   const stop = (): void => {
     child.kill()
@@ -133,22 +185,17 @@ export async function connectClauz3Bridge(input: {
     }
     client.notify('notifications/initialized')
     const listed = await client.request('tools/list', {})
-    const offered =
-      (listed.result as { tools?: { name: string; description?: string }[] } | undefined)?.tools ??
-      []
-    const names = offered.map((tool) => tool.name)
-    if (
-      names.length !== Object.keys(BRIDGE_TOOLS).length ||
-      !names.every((name) => name in BRIDGE_TOOLS)
-    ) {
+    const offered = ToolsListResultSchema.parse(listed.result)?.tools ?? []
+    const tools = offered.flatMap(({ name, description }) =>
+      isBridgeTool(name) ? [{ name, description: description ?? name }] : []
+    )
+    if (tools.length !== offered.length || tools.length !== BRIDGE_TOOL_NAMES.length) {
+      const names = offered.map((tool) => tool.name)
       throw new Error(`clauz3 bridge offers unexpected tools: ${names.join(', ')}`)
     }
     return {
-      tools: offered.map(({ name, description }) => ({
-        name: name as BridgeTool,
-        description: description ?? name
-      })),
-      instructions: (initialized.result as { instructions?: string } | undefined)?.instructions,
+      tools,
+      instructions: InitializeResultSchema.parse(initialized.result)?.instructions,
       call: async (name, args) =>
         asToolResult(await client.request('tools/call', { name, arguments: args })),
       stop
@@ -180,7 +227,7 @@ export async function startClauz3BridgeProxy(input: {
     alwaysLoad: true,
     ...(bridge.instructions ? { instructions: bridge.instructions } : {}),
     tools: bridge.tools.map(({ name, description }) =>
-      tool(name, description, BRIDGE_TOOLS[name], async (args) => bridge.call(name, args))
+      tool(name, description, bridgeToolArgs(name), async (args) => bridge.call(name, args))
     )
   })
   return { server, stop: bridge.stop }

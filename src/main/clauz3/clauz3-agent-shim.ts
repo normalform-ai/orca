@@ -81,7 +81,7 @@ export async function prepareRestrictedAgentShim(input: {
     const claudeConfigDir =
       input.env.CLAUDE_CONFIG_DIR || join(input.env.HOME || homedir(), '.claude')
     const profile = agentSandboxProfile(
-      agentSandboxPathsFor({ cwd: input.cwd, claudeConfigDir, env: input.env })
+      await agentSandboxPathsFor({ cwd: input.cwd, claudeConfigDir, env: input.env })
     )
     await writeFile(profilePath, profile, { mode: 0o600 })
   }

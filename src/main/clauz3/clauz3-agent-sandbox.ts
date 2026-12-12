@@ -5,7 +5,7 @@
 // connect to the runtime's socket. The agent has no tools that read files or open sockets, so the
 // sandbox is the boundary for Claude Code itself and the clauz3 bridge it starts, not the model's.
 import { homedir } from 'node:os'
-import { existsSync, realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
@@ -46,9 +46,15 @@ function isWithin(path: string, folder: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
-/** The real path, as the sandbox matches it (`/tmp` is `/private/tmp` on macOS). */
-function real(path: string): string {
-  return existsSync(path) ? realpathSync(path) : path
+/** The real path, as the sandbox matches it (`/tmp` is `/private/tmp` on macOS). A path that
+ *  does not exist yet is matched as given. */
+async function real(path: string): Promise<string> {
+  return realpath(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      return path
+    }
+    throw error
+  })
 }
 
 function quoted(path: string): string {
@@ -110,22 +116,29 @@ export function sandboxedProcess(
 }
 
 /** This host's sandbox paths for a chat; the user-data roots are this app's and the default. */
-export function agentSandboxPathsFor(input: {
+export async function agentSandboxPathsFor(input: {
   cwd: string
   claudeConfigDir: string
   env: Readonly<Record<string, string>>
-}): AgentSandboxPaths {
+}): Promise<AgentSandboxPaths> {
   const home = input.env.HOME || homedir()
   const userData = hasAppEnvironment() ? [getAppEnvironment().getPath('userData')] : []
   const named = input.env.ORCA_USER_DATA_PATH ? [input.env.ORCA_USER_DATA_PATH] : []
   const clauz3Home =
     input.env.CLAUZ3_HOME ||
     join(input.env.XDG_DATA_HOME || join(home, '.local', 'share'), 'clauz3')
+  const [realHome, orcaUserData, realClauz3Home, cwd, claudeConfigDir] = await Promise.all([
+    real(home),
+    Promise.all([...userData, ...named].map(real)),
+    real(clauz3Home),
+    real(input.cwd),
+    real(resolve(input.cwd, input.claudeConfigDir))
+  ])
   return {
-    home: real(home),
-    orcaUserData: [...new Set([...userData, ...named].map(real))],
-    clauz3Credentials: join(real(clauz3Home), 'credentials.json'),
-    cwd: real(input.cwd),
-    claudeConfigDir: real(resolve(input.cwd, input.claudeConfigDir))
+    home: realHome,
+    orcaUserData: [...new Set(orcaUserData)],
+    clauz3Credentials: join(realClauz3Home, 'credentials.json'),
+    cwd,
+    claudeConfigDir
   }
 }
