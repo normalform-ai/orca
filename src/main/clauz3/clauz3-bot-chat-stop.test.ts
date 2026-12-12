@@ -14,6 +14,7 @@ function host(
 } {
   const loaded = new Set(Object.keys(chats))
   const closed: string[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stopBotChats calls only loadedSessionIds, close and getConversation, all built here.
   return {
     closed,
     loadedSessionIds: () => [...loaded],

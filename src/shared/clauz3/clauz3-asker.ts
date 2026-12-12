@@ -16,7 +16,7 @@ export type Clauz3Asker = {
 }
 
 function isAskerKind(value: unknown): value is Clauz3AskerKind {
-  return typeof value === 'string' && (CLAUZ3_ASKER_KINDS as readonly string[]).includes(value)
+  return CLAUZ3_ASKER_KINDS.some((kind) => kind === value)
 }
 
 /** A label clauz3 accepts: trimmed, at most its limit, absent when empty. */
@@ -31,7 +31,9 @@ export function describeClauz3Asker(value: unknown): string | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }
-  const { kind, name, via } = value as Record<string, unknown>
+  const kind = 'kind' in value ? value.kind : undefined
+  const name = 'name' in value ? value.name : undefined
+  const via = 'via' in value ? value.via : undefined
   if (!isAskerKind(kind)) {
     return null
   }

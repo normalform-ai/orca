@@ -1483,7 +1483,6 @@
     "clauz3.approvals.copyHash",
     "clauz3.approvals.dismiss",
     "clauz3.approvals.expiredBody",
-    "clauz3.approvals.expiredCount",
     "clauz3.approvals.expiredHeading",
     "clauz3.approvals.expiredTitle",
     "clauz3.approvals.gapWarning",
