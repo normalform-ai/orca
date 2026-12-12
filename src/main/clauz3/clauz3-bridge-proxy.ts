@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
-import { loadClaudeAgentSdk } from '../claude/claude-stream-json-connection'
+import { loadClaudeAgentSdk } from '../claude/claude-agent-sdk-loader'
 
 /** The bridge's tools and their arguments; a bridge offering anything else is refused. */
 const BRIDGE_TOOLS = {
