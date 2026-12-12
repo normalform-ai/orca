@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type {
@@ -102,5 +103,37 @@ export function CoverageList({
         </li>
       ))}
     </ul>
+  )
+}
+
+/** An expired request's card: its run stopped waiting, so it offers no decision, only dismissal. */
+export function Clauz3ExpiredNotice({ cardId }: { cardId: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      role="status"
+      data-clauz3-expired
+      className="space-y-2 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs"
+    >
+      <p className="font-medium">{t('clauz3.approvals.expiredTitle', 'Expired')}</p>
+      <p>
+        {t(
+          'clauz3.approvals.expiredBody',
+          'The run stopped waiting for a decision, so nothing ran. This request can no longer be approved; the agent can submit it again.'
+        )}
+      </p>
+      <Button
+        size="xs"
+        variant="outline"
+        data-clauz3-dismiss
+        onClick={(event) => {
+          if (event.isTrusted) {
+            void window.api.clauz3Approvals.dismiss({ cardId })
+          }
+        }}
+      >
+        {t('clauz3.approvals.dismiss', 'Dismiss')}
+      </Button>
+    </div>
   )
 }

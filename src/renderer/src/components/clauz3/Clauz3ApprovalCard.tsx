@@ -12,7 +12,7 @@ import type {
   Clauz3DecideResult,
   Clauz3PanelDecision
 } from '../../../../shared/clauz3/clauz3-approval-view'
-import { CoverageList, GuaranteeItem } from './Clauz3ApprovalCardSections'
+import { Clauz3ExpiredNotice, CoverageList, GuaranteeItem } from './Clauz3ApprovalCardSections'
 
 /** Approve keys and buttons stay inert this long after a card appears or changes. */
 export const CLAUZ3_APPROVE_ARM_DELAY_MS = 750
@@ -69,7 +69,7 @@ export function Clauz3ApprovalCard({
   }, [autoFocus, card.cardId])
 
   const decide = async (decision: Clauz3PanelDecision, remember = false): Promise<void> => {
-    if (busy || (decision === 'approved_once' && (!armed || !approvable))) {
+    if (busy || card.expired || (decision === 'approved_once' && (!armed || !approvable))) {
       return
     }
     setBusy(true)
@@ -134,11 +134,20 @@ export function Clauz3ApprovalCard({
           <div className="flex items-center gap-2">
             <ShieldCheck className="size-4 shrink-0 text-status-warning" aria-hidden="true" />
             <h2 className="text-sm font-semibold">
-              {t('clauz3.approvals.waiting', '{{agent}} is waiting for your approval', {
-                agent: card.session.agent
-              })}
+              {card.expired
+                ? t('clauz3.approvals.expiredHeading', 'Approval request expired')
+                : t('clauz3.approvals.waiting', '{{agent}} is waiting for your approval', {
+                    agent: card.session.agent
+                  })}
             </h2>
           </div>
+          <p className="text-xs text-muted-foreground" data-clauz3-asker>
+            {card.asker
+              ? t('clauz3.approvals.askedBy', 'Asked by {{asker}}', {
+                  asker: card.asker
+                })
+              : t('clauz3.approvals.askerNotAttested', 'Asker not attested')}
+          </p>
           <p className="text-xs text-muted-foreground">
             {t('clauz3.approvals.target', 'Target')}: <strong>{card.target}</strong> ·{' '}
             <code className="font-mono">{card.requestId}</code>
@@ -308,74 +317,89 @@ export function Clauz3ApprovalCard({
           </div>
         )}
 
-        <label className="flex flex-col gap-1 text-xs font-medium">
-          {t('clauz3.approvals.note', 'Optional reason or note')}
-          <Textarea
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            className="min-h-12"
-            spellCheck
-          />
-        </label>
+        {card.expired ? (
+          <Clauz3ExpiredNotice cardId={card.cardId} />
+        ) : (
+          <>
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              {t('clauz3.approvals.note', 'Optional reason or note')}
+              <Textarea
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                className="min-h-12"
+                spellCheck
+              />
+            </label>
 
-        {confirmingRemember ? (
-          <div className="space-y-2 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs">
-            <p>
-              {t(
-                'clauz3.approvals.rememberScope',
-                'Always allow remembers this exact contract for this project and its trusted code. A future program is approved automatically only when it proves the same guarantees.'
-              )}
-            </p>
+            {confirmingRemember ? (
+              <div className="space-y-2 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs">
+                <p>
+                  {t(
+                    'clauz3.approvals.rememberScope',
+                    'Always allow remembers this exact contract for this project and its trusted code. A future program is approved automatically only when it proves the same guarantees.'
+                  )}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="xs"
+                    disabled={busy || !armed}
+                    onClick={onClick('approved_once', true)}
+                  >
+                    {t('clauz3.approvals.confirmAlways', 'Approve and always allow')} ({MOD}↩)
+                  </Button>
+                  <Button size="xs" variant="ghost" onClick={() => setConfirmingRemember(false)}>
+                    {t('clauz3.approvals.cancel', 'Cancel')}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
             <div className="flex flex-wrap gap-2">
-              <Button size="xs" disabled={busy || !armed} onClick={onClick('approved_once', true)}>
-                {t('clauz3.approvals.confirmAlways', 'Approve and always allow')} ({MOD}↩)
+              {approvable ? (
+                <Button
+                  size="sm"
+                  disabled={busy || !armed}
+                  onClick={onClick('approved_once')}
+                  data-clauz3-decision="approved_once"
+                >
+                  {t('clauz3.approvals.approveOnce', 'Approve once')} ({MOD}↩)
+                </Button>
+              ) : null}
+              {approvable && card.profileEligible && !confirmingRemember ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || !armed}
+                  onClick={(event) => event.isTrusted && setConfirmingRemember(true)}
+                  data-clauz3-decision="always"
+                >
+                  {t('clauz3.approvals.alwaysAllow', 'Always allow…')}
+                </Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={busy}
+                onClick={onClick('rejected')}
+                data-clauz3-decision="rejected"
+              >
+                {t('clauz3.approvals.reject', 'Reject')} (
+                {IS_MAC ? '⌘⌫' : t('clauz3.approvals.rejectKeyOther', 'Ctrl+Backspace')})
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => setConfirmingRemember(false)}>
-                {t('clauz3.approvals.cancel', 'Cancel')}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={onClick('rejected_contract')}
+              >
+                {t('clauz3.approvals.rejectContract', 'Reject contract')}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={onClick('request_more')}>
+                {t('clauz3.approvals.needMoreInfo', 'Need more info')}
               </Button>
             </div>
-          </div>
-        ) : null}
-
-        <div className="flex flex-wrap gap-2">
-          {approvable ? (
-            <Button
-              size="sm"
-              disabled={busy || !armed}
-              onClick={onClick('approved_once')}
-              data-clauz3-decision="approved_once"
-            >
-              {t('clauz3.approvals.approveOnce', 'Approve once')} ({MOD}↩)
-            </Button>
-          ) : null}
-          {approvable && card.profileEligible && !confirmingRemember ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || !armed}
-              onClick={(event) => event.isTrusted && setConfirmingRemember(true)}
-              data-clauz3-decision="always"
-            >
-              {t('clauz3.approvals.alwaysAllow', 'Always allow…')}
-            </Button>
-          ) : null}
-          <Button
-            size="sm"
-            variant="destructive"
-            disabled={busy}
-            onClick={onClick('rejected')}
-            data-clauz3-decision="rejected"
-          >
-            {t('clauz3.approvals.reject', 'Reject')} (
-            {IS_MAC ? '⌘⌫' : t('clauz3.approvals.rejectKeyOther', 'Ctrl+Backspace')})
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={onClick('rejected_contract')}>
-            {t('clauz3.approvals.rejectContract', 'Reject contract')}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={onClick('request_more')}>
-            {t('clauz3.approvals.needMoreInfo', 'Need more info')}
-          </Button>
-        </div>
+          </>
+        )}
         <p role="status" className="min-h-4 text-xs text-muted-foreground">
           {result}
         </p>

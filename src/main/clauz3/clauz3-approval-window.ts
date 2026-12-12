@@ -15,6 +15,7 @@ export const CLAUZ3_APPROVALS_CHANGED = 'clauz3Approvals:changed'
 export const CLAUZ3_APPROVALS_REVEAL = 'clauz3Approvals:reveal'
 const LIST = 'clauz3Approvals:list'
 const DECIDE = 'clauz3Approvals:decide'
+const DISMISS = 'clauz3Approvals:dismiss'
 
 const DecideArgs = lazyZodSchema(() =>
   z.object({
@@ -24,6 +25,8 @@ const DecideArgs = lazyZodSchema(() =>
     feedback: z.string().max(4_000).optional()
   })
 )
+
+const DismissArgs = lazyZodSchema(() => z.object({ cardId: z.string().uuid() }))
 
 /** Whether the call comes from this window's own top-level document, not a subframe or another window. */
 export function isOwnerFrame(
@@ -51,6 +54,7 @@ export function registerClauz3ApprovalWindow(mainWindow: BrowserWindow): void {
   })
   ipcMain.removeHandler(LIST)
   ipcMain.removeHandler(DECIDE)
+  ipcMain.removeHandler(DISMISS)
   ipcMain.handle(LIST, (event) => {
     if (!isOwnerFrame(event, mainWindow)) {
       throw new Error('clauz3 approvals are only available to the Orca window')
@@ -62,6 +66,12 @@ export function registerClauz3ApprovalWindow(mainWindow: BrowserWindow): void {
       throw new Error('clauz3 decisions can only be made in the Orca window')
     }
     return broker.decide(DecideArgs.parse(raw))
+  })
+  ipcMain.handle(DISMISS, (event, raw: unknown): boolean => {
+    if (!isOwnerFrame(event, mainWindow)) {
+      throw new Error('clauz3 approvals can only be dismissed in the Orca window')
+    }
+    return broker.dismiss(DismissArgs.parse(raw).cardId)
   })
   mainWindow.on('closed', () => setClauz3ApprovalSink(null))
 }

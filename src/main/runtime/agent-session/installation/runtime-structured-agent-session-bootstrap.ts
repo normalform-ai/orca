@@ -173,6 +173,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         logger
       )
     )
+    // The clauz3 restrictor reads a bot turn's asker; the host's deps take the rest.
+    const { readBotActingTurn, ...botHostDeps } = context.botStructuredSessionHostDeps(() =>
+      context.requireStore()
+    )
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
@@ -180,7 +184,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      ...botHostDeps,
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: {
@@ -202,7 +206,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...clauz3StructuredSessionDeps({
         userData: getProfileUserDataPath(),
         settings: () => context.requireStore().getSettings(),
-        bots: () => context.requireStore().getBots?.() ?? []
+        bots: () => context.requireStore().getBots?.() ?? [],
+        readBotActingTurn
       }),
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),

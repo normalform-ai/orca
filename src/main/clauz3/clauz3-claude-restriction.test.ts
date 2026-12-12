@@ -5,7 +5,11 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../claude/structured/launch/claude-structured-launch-resolution'
 import type { ClaudeStructuredSdkOptions } from '../claude/structured/launch/claude-structured-launch-resolution'
-import { clauz3OnlyBridgeTools, restrictClaudeOptions } from './clauz3-claude-restriction'
+import {
+  clauz3OnlyBridgeTools,
+  restrictClaudeOptions,
+  CLAUZ3_RESTRICTED_CHAT_NOTE
+} from './clauz3-claude-restriction'
 import { withoutUnsetEnv } from './clauz3-claude-session'
 import type { Clauz3EmbeddedSpec } from './clauz3-embedded-session'
 
@@ -145,5 +149,14 @@ describe('withoutUnsetEnv', () => {
         SPEC.envUnset
       )
     ).toEqual({ PATH: '/bin', ORCA_AGENT_SESSION_ID: 's1' })
+  })
+})
+
+describe('CLAUZ3_RESTRICTED_CHAT_NOTE', () => {
+  it('names the clauz3 effect for each Orca command a restricted bot uses', () => {
+    // A restricted bot told to run `orca orchestration reply` must find answer_request.
+    for (const effect of ['answer_request(message_id, body)', 'bot_reply', 'item_add']) {
+      expect(CLAUZ3_RESTRICTED_CHAT_NOTE).toContain(effect)
+    }
   })
 })

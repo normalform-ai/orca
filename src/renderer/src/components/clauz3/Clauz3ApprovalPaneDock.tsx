@@ -9,7 +9,9 @@ import { Clauz3ApprovalCard } from './Clauz3ApprovalCard'
 import {
   consumeClauz3Reveal,
   useClauz3ApprovalCards,
-  useClauz3RevealCardId
+  useClauz3RevealCardId,
+  useShownClauz3ChatPanes,
+  useShownClauz3ChatPane
 } from './clauz3-approvals-store'
 
 type DockPane = { id: number; leafId: string; container: HTMLElement }
@@ -48,6 +50,13 @@ export function Clauz3ApprovalPaneDock({
   const collapsed = collapsedState && !revealed
   const index = revealed ? revealIndex : Math.min(indexState, cards.length - 1)
   const current = cards[index]
+  const waiting = cards.filter((card) => !card.expired).length
+  // An expired card waits on no one: say so rather than count it as waiting.
+  const dockLabel = waiting
+    ? t('clauz3.approvals.waitingCount', 'Waiting for approval ({{count}})', { count: waiting })
+    : t('clauz3.approvals.expiredCount', 'Expired approval requests ({{count}})', {
+        count: cards.length
+      })
   const settle = (): void => {
     if (revealCardId) {
       consumeClauz3Reveal(revealCardId)
@@ -63,9 +72,7 @@ export function Clauz3ApprovalPaneDock({
         className="pointer-events-auto absolute top-2 right-2 z-50 flex items-center gap-1.5 rounded-md border border-status-warning-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
       >
         <ShieldAlert className="size-3.5 text-status-warning" aria-hidden="true" />
-        {t('clauz3.approvals.waitingCount', 'Waiting for approval ({{count}})', {
-          count: cards.length
-        })}
+        {dockLabel}
       </button>
     )
   }
@@ -78,9 +85,7 @@ export function Clauz3ApprovalPaneDock({
       <div className="flex items-center justify-between gap-2 rounded-md border border-status-warning-border bg-popover px-2.5 py-1 text-xs text-popover-foreground shadow-sm">
         <span className="flex items-center gap-1.5 font-medium">
           <ShieldAlert className="size-3.5 text-status-warning" aria-hidden="true" />
-          {t('clauz3.approvals.waitingCount', 'Waiting for approval ({{count}})', {
-            count: cards.length
-          })}
+          {dockLabel}
         </span>
         <span className="flex items-center gap-1">
           {cards.length > 1 ? (
@@ -167,8 +172,37 @@ export function Clauz3ApprovalPanePortals({
   )
 }
 
+/**
+ * Cards for a visible chat: its own, plus those of its workspace whose own chat is not on screen.
+ * A bot's automation run or another bot's request runs in a chat no one has open; its card would
+ * otherwise wait unseen until it expired.
+ */
+export function cardsForChat(
+  cards: readonly Clauz3ApprovalCardView[],
+  paneKey: string,
+  worktreeId: string | null,
+  shownPanes: ReadonlySet<string>
+): Clauz3ApprovalCardView[] {
+  return cards.filter(
+    (card) =>
+      card.session.paneKey === paneKey ||
+      (worktreeId !== null &&
+        card.session.worktreeId === worktreeId &&
+        !(card.session.paneKey && shownPanes.has(card.session.paneKey)))
+  )
+}
+
 /** The approval dock inside a native chat (a restricted chat or bot), keyed by the chat's pane. */
-export function Clauz3ChatApprovalDock({ paneKey }: { paneKey: string }): React.JSX.Element | null {
-  const cards = useClauz3ApprovalCards().filter((card) => card.session.paneKey === paneKey)
+export function Clauz3ChatApprovalDock({
+  paneKey,
+  worktreeId
+}: {
+  paneKey: string
+  /** The chat's workspace (a bot's home): cards of its chats that are not on screen show here. */
+  worktreeId: string | null
+}): React.JSX.Element | null {
+  useShownClauz3ChatPane(paneKey)
+  const shownPanes = useShownClauz3ChatPanes()
+  const cards = cardsForChat(useClauz3ApprovalCards(), paneKey, worktreeId, shownPanes)
   return cards.length > 0 ? <Clauz3ApprovalPaneDock cards={cards} /> : null
 }

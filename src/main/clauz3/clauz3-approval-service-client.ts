@@ -1,4 +1,5 @@
 import type { Clauz3ShownSnapshot } from './clauz3-shown-snapshot'
+import type { Clauz3Asker } from '../../shared/clauz3/clauz3-asker'
 
 export type Clauz3ServiceRecord = Record<string, unknown>
 
@@ -19,7 +20,7 @@ const REQUEST_TIMEOUT_MS = 5_000
 
 /**
  * Talks to one clauz3 approval service on localhost. Holds the session's decision token; only the
- * decision POST sends it. Lives in main only: nothing here is ever handed to a renderer.
+ * decision and asker POSTs send it. Lives in main only: nothing here is ever handed to a renderer.
  */
 export class Clauz3ApprovalServiceClient {
   readonly #origin: string
@@ -59,6 +60,29 @@ export class Clauz3ApprovalServiceClient {
     }
     const body: unknown = await response.json()
     return isRecord(body) ? body : null
+  }
+
+  /**
+   * Attests who asked for the work that follows (clauz3 C3, `POST /api/asker`); null clears it.
+   * Throws when the service refuses, so the run it was set for never starts unattested. A service
+   * without the route (before normalform-ai/clauz3#79) refuses with 404 or 405.
+   */
+  async setAsker(asker: Clauz3Asker | null): Promise<void> {
+    const response = await this.#fetch(`${this.#origin}/api/asker`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.#decisionToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ asker }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    })
+    if (!response.ok) {
+      throw new Error(
+        `the clauz3 approval service refused the attested asker (HTTP ${response.status}); ` +
+          'it needs clauz3 with POST /api/asker (normalform-ai/clauz3#79)'
+      )
+    }
   }
 
   /**

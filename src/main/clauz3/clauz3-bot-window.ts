@@ -16,6 +16,8 @@ import { botHomeFolder } from '../bots/bot-home'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { isOwnerFrame } from './clauz3-approval-window'
 import { Clauz3BotSettingsStore } from './clauz3-bot-settings'
+import { stopBotChats } from './clauz3-bot-chat-stop'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const GET = 'clauz3Bots:get'
 const SET = 'clauz3Bots:set'
@@ -70,8 +72,13 @@ export function registerClauz3BotWindow(
     if (args.sessionMode === 'clauz3-restricted' && bot.agent !== 'claude') {
       throw new Error('only Claude bots can run as restricted clauz3 sessions')
     }
+    const changed = (await store.sessionMode(bot.id)) !== args.sessionMode
     await store.setSessionMode(bot.id, args.sessionMode)
-    // Takes effect at the bot's next chat start; a running chat keeps its launch.
+    // The mode applies when a chat's agent starts: stop the bot's running chats so each restarts
+    // under it at its next message, rather than keep its old launch indefinitely.
+    if (changed) {
+      await stopBotChats(getStructuredAgentSessionHost(), bot)
+    }
     return view(store, bot)
   })
 }

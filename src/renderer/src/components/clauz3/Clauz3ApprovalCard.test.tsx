@@ -17,6 +17,8 @@ function card(overrides: Partial<Clauz3ApprovalCardView> = {}): Clauz3ApprovalCa
     program: 'print(1)\n',
     programSha256: 'a'.repeat(64),
     programLineCount: 2,
+    asker: 'Dana (member) via Slack channel',
+    expired: false,
     guarantees: [],
     coverage: [],
     mockDeclarations: null,
@@ -86,4 +88,27 @@ it('offers no approve or always-allow when anything could not be shown, and alwa
   )
   expect(approve(ineligible.container)).not.toBeNull()
   expect(ineligible.container.querySelector('[data-clauz3-decision="always"]')).toBeNull()
+})
+
+it('shows who asked, as the host attested it, or that nobody was attested', () => {
+  const attested = render(<Clauz3ApprovalCard card={card()} onDecide={vi.fn()} />)
+  expect(attested.container.querySelector('[data-clauz3-asker]')?.textContent).toBe(
+    'Asked by Dana (member) via Slack channel'
+  )
+  cleanup()
+  const unattested = render(<Clauz3ApprovalCard card={card({ asker: null })} onDecide={vi.fn()} />)
+  expect(unattested.container.querySelector('[data-clauz3-asker]')?.textContent).toBe(
+    'Asker not attested'
+  )
+})
+
+it('an expired card offers no decision, only dismissal', () => {
+  const onDecide = vi.fn()
+  const { container } = render(
+    <Clauz3ApprovalCard card={card({ expired: true })} onDecide={onDecide} armDelayMs={0} />
+  )
+  expect(container.querySelector('[data-clauz3-expired]')?.textContent).toContain('Expired')
+  expect(container.querySelector('h2')?.textContent).toBe('Approval request expired')
+  expect(container.querySelector('[data-clauz3-decision]')).toBeNull()
+  expect(container.querySelector('[data-clauz3-dismiss]')).not.toBeNull()
 })

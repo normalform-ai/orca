@@ -135,3 +135,35 @@ second turn ran end to end.
 3. **One service per host (C4)**, so a bot's chats share one approval service and one profile.
 4. **Look around** through clauz3 read-only programs instead of refusing it.
 5. Pi chats (`restricted_pi.mjs` through Orca's Pi RPC launch).
+
+## Attested asker (clauz3 C3)
+
+Before Orca forwards a restricted chat's `run` to the clauz3 bridge, it tells the session's approval
+service who asked for that turn's work, with the approver key (`POST /api/asker`,
+normalform-ai/clauz3#79). The request the run submits carries it: clauz3 policy rules can select on
+its kind, the signed receipt binds it, and the card shows **Asked by …**.
+
+The asker comes from Orca's own record of whom the bot's running turn acts for (`readBotTurn`), never
+from the model. The least trusted kind wins:
+
+| The turn                                              | Attested asker                                                               |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| The owner typed it, or it acts only for the owner     | `owner`                                                                      |
+| A member (Slack, Linear, GitHub, a shared teammate)   | `member`, with their names and where, e.g. `Dana (member) via Slack channel` |
+| An automation's run (even one acting for the owner)   | `automation`, via its event                                                  |
+| Another bot's request                                 | `bot`                                                                        |
+| An unknown asker, or a paired device Orca can't place | none: the card says **Asker not attested** and no asker rule applies         |
+
+The asker is service-wide in clauz3, so Orca clears it when the chat's last run in flight returns: a
+submission that arrives later is unattested, never stamped with whoever asks next. A run whose asker Orca can't read, or that the service refuses (a clauz3 without `/api/asker`), fails
+before any program is submitted. The asker is one of the card's shown fields, so a request
+re-attributed after display needs a new card.
+
+Demo (dev build, 2026-12-10; clauz3 from #79, agents/orca from clauz3-tools-agents main): bot "Asker
+Demo" set to Restricted clauz3 session; in a new chat the owner asked it to add an item. The card
+said **Asked by owner** and the service's record held `{"kind": "owner"}`; approved, the bot added
+item 1. Member, automation and bot askers are covered by unit tests only: a live Slack or automation
+turn was not run.
+
+![C3 card](07-c3-asker-card.png)
+![approved](08-c3-approved.png)

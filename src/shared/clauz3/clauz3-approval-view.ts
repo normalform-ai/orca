@@ -6,6 +6,8 @@
  * (later) mobile only display it.
  */
 
+import { describeClauz3Asker } from './clauz3-asker'
+
 export type Clauz3CoverageStatus = 'covered' | 'recommended_gap' | 'silent_gap' | 'required_gap'
 
 /** Severity rank, as clauz3's `_COVERAGE_SEVERITY`: gaps sort above covered; required is loudest. */
@@ -80,6 +82,9 @@ export type Clauz3ApprovalCardView = {
   program: string
   programSha256: string
   programLineCount: number
+  /** Who asked for this work, as the host attested it to clauz3 (C3): "Dana (member) via Slack
+   *  channel"; null when the request carries no attested asker. */
+  asker: string | null
   guarantees: Clauz3GuaranteeView[]
   coverage: Clauz3CoverageView[]
   mockDeclarations: Clauz3MockDeclarationsView | null
@@ -89,6 +94,8 @@ export type Clauz3ApprovalCardView = {
   profileEligible: boolean
   /** An automatic rule matched but automatic approvals are paused in this conversation. */
   approvalsPaused: boolean
+  /** No run waits on the request any more (it gave up), so a decision would run nothing. */
+  expired: boolean
   /** Why the card withholds its approve buttons; empty when the whole consent surface rendered. */
   approveBlockers: string[]
   session: Clauz3ApprovalSessionView
@@ -124,7 +131,14 @@ export type Clauz3DecideResult =
   | {
       ok: false
       /** changed: the request differs from what was shown (or was already decided); reload it. */
-      reason: 'changed' | 'decided' | 'gone' | 'refused' | 'unknown-card' | 'unavailable'
+      reason:
+        | 'changed'
+        | 'decided'
+        | 'expired'
+        | 'gone'
+        | 'refused'
+        | 'unknown-card'
+        | 'unavailable'
       message: string
     }
 
@@ -308,6 +322,7 @@ export function buildClauz3ApprovalCardView(args: {
     program,
     programSha256: typeof record.program_sha256 === 'string' ? record.program_sha256 : '',
     programLineCount: program ? program.replace(/\n$/, '').split('\n').length : 0,
+    asker: describeClauz3Asker(record.asker),
     guarantees: guaranteeViews(record),
     coverage: coverageViews(record.coverage),
     mockDeclarations: mockDeclarationsView(record.library_mock_declarations),
@@ -318,6 +333,7 @@ export function buildClauz3ApprovalCardView(args: {
     profileError: nonEmptyString(record.profile_error),
     profileEligible: record.profile_eligible === true,
     approvalsPaused: record.approvals_paused === true,
+    expired: false,
     approveBlockers: approveBlockers(record, args.programHash),
     session: args.session
   }

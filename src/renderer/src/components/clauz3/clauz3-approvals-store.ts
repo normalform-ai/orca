@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import type {
   Clauz3ApprovalCardView,
   Clauz3ApprovalsSnapshot
@@ -68,6 +68,33 @@ export function consumeClauz3Reveal(cardId: string): void {
 export function requestClauz3Reveal(cardId: string): void {
   revealCardId = cardId
   publish()
+}
+
+// The chat panes whose approval dock is on screen, by pane key (a pane may mount twice briefly).
+const shownChatPanes = new Map<string, number>()
+let shownChatPaneKeys: ReadonlySet<string> = new Set()
+
+function setShownChatPane(paneKey: string, delta: 1 | -1): void {
+  const count = (shownChatPanes.get(paneKey) ?? 0) + delta
+  if (count > 0) {
+    shownChatPanes.set(paneKey, count)
+  } else {
+    shownChatPanes.delete(paneKey)
+  }
+  shownChatPaneKeys = new Set(shownChatPanes.keys())
+  publish()
+}
+
+/** Marks a chat's pane as on screen while the calling component is mounted. */
+export function useShownClauz3ChatPane(paneKey: string): void {
+  useEffect(() => {
+    setShownChatPane(paneKey, 1)
+    return () => setShownChatPane(paneKey, -1)
+  }, [paneKey])
+}
+
+export function useShownClauz3ChatPanes(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => shownChatPaneKeys)
 }
 
 /** Test and fixture seam: show these cards without a main process. */

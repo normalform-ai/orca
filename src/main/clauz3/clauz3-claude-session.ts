@@ -8,6 +8,8 @@ import type { Clauz3SessionRegistration } from './clauz3-approval-broker'
 import { registerClauz3Session } from './clauz3-approvals'
 import { restrictClaudeOptions } from './clauz3-claude-restriction'
 import { startClauz3BridgeProxy } from './clauz3-bridge-proxy'
+import { Clauz3ApprovalServiceClient } from './clauz3-approval-service-client'
+import type { Clauz3Asker } from '../../shared/clauz3/clauz3-asker'
 import { sealStructuredSessionChild } from '../runtime/agent-session/environment/structured-session-child-env'
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
@@ -25,6 +27,29 @@ export type Clauz3ClaudeSessionDeps = {
   startBridge?: typeof startClauz3BridgeProxy
   /** The chat's Orca identity and CLI routing, as the seal gives a native chat's child. */
   sessionIdentity?: (sessionId: string, env: Record<string, string>) => Record<string, string>
+  /** Who asked for a bot chat's running turn (clauz3-turn-asker); absent, a bot's runs refuse. */
+  botTurnAsker?: (sessionId: string) => Promise<Clauz3Asker | null>
+  /** The approval service's client; a test's stand-in records what it was told. */
+  serviceClient?: (
+    origin: string,
+    decisionToken: string
+  ) => Pick<Clauz3ApprovalServiceClient, 'setAsker'>
+}
+
+/** Who asked for the work a restricted chat's run submits: the owner, in their own chat; a bot's
+ *  chat reads its running turn. */
+function turnAsker(
+  deps: Clauz3ClaudeSessionDeps,
+  sessionId: string,
+  botId: string | null
+): Promise<Clauz3Asker | null> {
+  if (!botId) {
+    return Promise.resolve({ kind: 'owner' })
+  }
+  if (!deps.botTurnAsker) {
+    return Promise.reject(new Error('Orca cannot read whom this bot turn acts for'))
+  }
+  return deps.botTurnAsker(sessionId)
 }
 
 /** What the seal names a chat's child (`ORCA_AGENT_SESSION_ID`, the CLI), without its spawn token:
@@ -62,6 +87,9 @@ export function clauz3ClaudeSessionRestrictor(
   const register = deps.register ?? registerClauz3Session
   const startBridge = deps.startBridge ?? startClauz3BridgeProxy
   const identity = deps.sessionIdentity ?? sealedIdentity
+  const serviceClient =
+    deps.serviceClient ??
+    ((origin: string, token: string) => new Clauz3ApprovalServiceClient(origin, token))
   return async ({ restriction, sessionId, workspaceId, cwd, env, options }) => {
     running.get(sessionId)?.stop()
     running.delete(sessionId)
@@ -73,9 +101,28 @@ export function clauz3ClaudeSessionRestrictor(
       // refuses to start without it, so a folder without the library fails closed.
       policyPath: restriction.policyPath ?? join(cwd, CLAUZ3_WORKER_POLICY)
     })
+    // C3: before each run, Orca tells the service who asked for this turn's work with the approver
+    // key; the request the run submits carries it to the card, the policy and the receipt. The
+    // asker is service-wide, so when the chat's last run in flight returns Orca clears it: a
+    // submission that arrives later is unattested, never stamped with whoever asks next.
+    const service = serviceClient(session.origin, session.key)
+    let inFlight = 0
+    const aroundRun = async <T>(run: () => Promise<T>): Promise<T> => {
+      await service.setAsker(await turnAsker(deps, sessionId, restriction.botId))
+      inFlight += 1
+      try {
+        return await run()
+      } finally {
+        inFlight -= 1
+        if (inFlight === 0) {
+          await service.setAsker(null)
+        }
+      }
+    }
     // The bridge runs the approved programs' effects: Orca starts it with the trusted environment
     // and the chat's identity, outside the agent's process tree (clauz3-bridge-proxy).
     const bridge = await startBridge({
+      aroundRun,
       name: session.spec.mcpServerName,
       command: session.spec.mcpServer.command,
       args: session.spec.mcpServer.args,
@@ -109,7 +156,9 @@ export function clauz3ClaudeSessionRestrictor(
       decisionToken: session.key,
       worktreeId: workspaceId,
       paneKey: chatPaneKey(sessionId),
-      agent: 'claude'
+      agent: 'claude',
+      // A request no run of this chat still waits on would run nothing: its card shows expired.
+      awaitingRun: () => inFlight > 0
     })
     console.log(
       `[clauz3] restricted chat ${sessionId}${restriction.botId ? ` (bot ${restriction.botId})` : ''}: clauz3 session ${session.spec.sessionId}`

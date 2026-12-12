@@ -7,6 +7,8 @@ import { isDeepStrictEqual } from 'node:util'
  */
 export const CLAUZ3_SHOWN_FIELDS = [
   'request_id',
+  // C3: who asked, as the host attested it; a re-attributed request gets a new card.
+  'asker',
   'target',
   'program',
   'program_sha256',
