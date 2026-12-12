@@ -166,3 +166,9 @@ export function Clauz3ApprovalPanePortals({
     </>
   )
 }
+
+/** The approval dock inside a native chat (a restricted chat or bot), keyed by the chat's pane. */
+export function Clauz3ChatApprovalDock({ paneKey }: { paneKey: string }): React.JSX.Element | null {
+  const cards = useClauz3ApprovalCards().filter((card) => card.session.paneKey === paneKey)
+  return cards.length > 0 ? <Clauz3ApprovalPaneDock cards={cards} /> : null
+}

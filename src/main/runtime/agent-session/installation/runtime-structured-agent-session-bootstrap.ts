@@ -27,6 +27,7 @@ import {
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import { clauz3StructuredSessionDeps } from '../../../clauz3/clauz3-structured-session-deps'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
@@ -198,6 +199,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         workspaceTrustRepoDecision: (location) =>
           structuredChatWorkspaceTrustDecision(location, context.requireStore())
       },
+      ...clauz3StructuredSessionDeps({
+        userData: getProfileUserDataPath(),
+        settings: () => context.requireStore().getSettings(),
+        bots: () => context.requireStore().getBots?.() ?? []
+      }),
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
       resolveSwitchAccountHome: (agent, record, permissionMode) =>

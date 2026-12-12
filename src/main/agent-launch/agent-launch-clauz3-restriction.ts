@@ -19,7 +19,7 @@ export function clauz3LaunchModeDetail(
     ? hostLaunchModeSettings({ requireStore: runtime.requireStore })
     : null
   return agent && clauz3StructuredLaunchRefusal(settings, agent)
-    ? 'it runs as a restricted clauz3 session, which Orca starts only as a terminal agent'
+    ? 'it runs as a restricted clauz3 session, and Orca can restrict only Claude chats, so it starts as a terminal agent'
     : null
 }
 

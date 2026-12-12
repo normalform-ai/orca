@@ -1,0 +1,85 @@
+// Runs a restricted Claude chat: one embedded clauz3 session per launch, its approval service
+// registered with the panel broker against the chat's pane, and the SDK options restricted to it.
+import { join } from 'node:path'
+import { chatPaneKey } from '../../shared/agent-session/view/chat-pane-address'
+import { CLAUZ3_WORKER_POLICY } from '../../shared/agent-launch/restricted/clauz3-restricted-launch'
+import type { ClaudeSessionRestrictor } from './clauz3-claude-restricted-part'
+import type { Clauz3SessionRegistration } from './clauz3-approval-broker'
+import { registerClauz3Session } from './clauz3-approvals'
+import { restrictClaudeOptions } from './clauz3-claude-restriction'
+import {
+  startClauz3EmbeddedSession,
+  type Clauz3EmbeddedSession,
+  type Clauz3EmbeddedSpec,
+  type Clauz3EmbeddedStart
+} from './clauz3-embedded-session'
+
+export type Clauz3ClaudeSessionDeps = {
+  /** The `clauz3Command` setting (a pinned clauz3 build); absent: `clauz3` on PATH. */
+  clauz3Command: () => string | undefined
+  start?: (start: Clauz3EmbeddedStart) => Promise<Clauz3EmbeddedSession>
+  register?: (registration: Clauz3SessionRegistration) => void
+}
+
+/** The agent's environment without the variables clauz3 scrubs from its own launches. */
+export function withoutUnsetEnv(
+  env: Record<string, string>,
+  unset: Clauz3EmbeddedSpec['envUnset']
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      ([name]) =>
+        !unset.names.includes(name) && !unset.prefixes.some((prefix) => name.startsWith(prefix))
+    )
+  )
+}
+
+/** Each chat's running embedded session; a chat's next launch replaces its last one. */
+const running = new Map<string, Clauz3EmbeddedSession>()
+
+export function clauz3ClaudeSessionRestrictor(
+  deps: Clauz3ClaudeSessionDeps
+): ClaudeSessionRestrictor {
+  const start = deps.start ?? startClauz3EmbeddedSession
+  const register = deps.register ?? registerClauz3Session
+  return async ({ restriction, sessionId, workspaceId, cwd, env, options }) => {
+    running.get(sessionId)?.stop()
+    running.delete(sessionId)
+    const session = await start({
+      command: deps.clauz3Command() || 'clauz3',
+      cwd,
+      env,
+      // A chat in a worktree uses the worker policy its agents/orca library ships; clauz3
+      // refuses to start without it, so a folder without the library fails closed.
+      policyPath: restriction.policyPath ?? join(cwd, CLAUZ3_WORKER_POLICY)
+    })
+    running.set(sessionId, session)
+    void session.exited.then(() => {
+      if (running.get(sessionId) === session) {
+        running.delete(sessionId)
+      }
+    })
+    register({
+      origin: session.origin,
+      decisionToken: session.key,
+      worktreeId: workspaceId,
+      paneKey: chatPaneKey(sessionId),
+      agent: 'claude'
+    })
+    console.log(
+      `[clauz3] restricted chat ${sessionId}${restriction.botId ? ` (bot ${restriction.botId})` : ''}: clauz3 session ${session.spec.sessionId}`
+    )
+    return {
+      options: restrictClaudeOptions(options, session.spec),
+      env: { ...withoutUnsetEnv(env, session.spec.envUnset), ...session.spec.agentEnv }
+    }
+  }
+}
+
+/** Stop every embedded session (app quit). Each also stops when Orca exits and its stdin closes. */
+export function stopClauz3ClaudeSessions(): void {
+  for (const session of running.values()) {
+    session.stop()
+  }
+  running.clear()
+}

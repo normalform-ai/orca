@@ -169,23 +169,34 @@ export function restrictedAgentOfCommand(
   return parsed.ok && findClaudeExecutableIndex(parsed.tokens, shell) !== -1 ? 'claude' : undefined
 }
 
+/** Agents whose native chat Orca can run as a restricted clauz3 session (through
+ *  `clauz3 start claude --embedded` and `agent.session.before`). */
+export const CLAUZ3_STRUCTURED_RESTRICTED_AGENTS: readonly string[] = ['claude']
+
 /**
  * Why a structured (native chat) session of `agent` must not start, or null when it may.
- * Structured sessions run the agent through Orca's own SDK transport, outside clauz3, so a
- * restricted agent refuses them until native-chat restriction exists: creates, resumes,
- * restores, bots and structured workers alike. Callers that only prefer chat fall back to a
- * terminal agent, which the PTY wrapper restricts.
+ * A restricted Claude chat runs restricted through `agent.session.before`, which decides at each
+ * spawn; any other restricted agent refuses structured sessions (creates, resumes, restores, bots
+ * and structured workers alike), and callers that only prefer chat fall back to a terminal agent,
+ * which the PTY wrapper restricts. `canRestrictChat` false (a host without the seam) refuses
+ * every restricted agent.
  */
 export function clauz3StructuredLaunchRefusal(
   settings: AgentSessionModeSettings | null | undefined,
-  agent: string
+  agent: string,
+  canRestrictChat = true
 ): string | null {
   const modes: Partial<Record<string, AgentSessionMode>> | undefined = settings?.agentSessionModes
-  return modes?.[agent] === 'clauz3-restricted'
-    ? `${agent} runs as a restricted clauz3 session, which Orca starts only as a terminal agent. ` +
-        'Structured chat sessions of it are refused until clauz3 can restrict native chat; ' +
-        'launch it as a terminal agent instead.'
-    : null
+  if (modes?.[agent] !== 'clauz3-restricted') {
+    return null
+  }
+  if (canRestrictChat && CLAUZ3_STRUCTURED_RESTRICTED_AGENTS.includes(agent)) {
+    return null
+  }
+  return (
+    `${agent} runs as a restricted clauz3 session, and Orca can restrict only Claude chats. ` +
+    `Structured chat sessions of ${agent} are refused; launch it as a terminal agent instead.`
+  )
 }
 
 export function agentSessionMode(

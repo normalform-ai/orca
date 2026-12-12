@@ -63,6 +63,7 @@ import { oauthLoopbackApi } from './api/oauth-loopback-bridge'
 import { slackHandOffApi } from './api/slack-hand-off-bridge'
 import { sharedBotHostsApi } from './api/shared-bot-hosts-bridge'
 import { clauz3ApprovalsApi } from './api/clauz3-approvals-bridge'
+import { clauz3BotsApi } from './api/clauz3-bots-bridge'
 import { avatarGenerationApi } from './api/avatar-generation-bridge'
 import { skillsApi } from './api/skills/skills-bridge'
 import { petApi } from './api/pets/pet-bridge'
@@ -184,6 +185,7 @@ const api = {
   slackHandOff: slackHandOffApi,
   sharedBotHosts: sharedBotHostsApi,
   clauz3Approvals: clauz3ApprovalsApi,
+  clauz3Bots: clauz3BotsApi,
   avatarGeneration: avatarGenerationApi,
   skills: skillsApi,
   pet: petApi,
