@@ -13,7 +13,12 @@ export function clauz3LaunchModeDetail(
   runtime: SessionModeSettingsSource,
   agent: string | undefined
 ): string | null {
-  return agent && clauz3StructuredLaunchRefusal(runtime.requireStore?.().getSettings(), agent)
+  // Read as the launch preference is: an unreadable store (logged) knows no restriction here; the
+  // spawn-time gate still refuses a restricted agent's chat.
+  const settings = runtime.requireStore
+    ? hostLaunchModeSettings({ requireStore: runtime.requireStore })
+    : null
+  return agent && clauz3StructuredLaunchRefusal(settings, agent)
     ? 'it runs as a restricted clauz3 session, which Orca starts only as a terminal agent'
     : null
 }
