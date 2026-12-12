@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the fork passes this chat's pane to its clauz3 approval dock (one prop) on top of upstream's file at its limit. */
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
