@@ -31,6 +31,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/managed-server/install/orcad-local-host-transport.test.ts',
   'src/main/managed-server/install/orcad-local-install.test.ts',
   'src/main/managed-server/install/orcad-local-install-reservation.test.ts',
+  // The clauz3 key pipe is a FIFO read through net.Socket, as on Electron main; Bun never reads it.
+  'src/main/clauz3/clauz3-key-pipe.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',

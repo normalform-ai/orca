@@ -1,4 +1,5 @@
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
+import type { AgentSessionModeSettings } from '../../../../shared/agent-launch/restricted/clauz3-restricted-launch'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -61,6 +62,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   piManagedExtensionsEnabled?: () => boolean
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
+  /** This host's per-agent session modes, read each time a chat starts its agent; a
+   *  clauz3-restricted agent's structured sessions are refused. */
+  agentSessionModeSettings?: () => AgentSessionModeSettings
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
   sharedCodexServers?: () => boolean
   /** This desktop's current Codex selection is the real System Default, read without side effects. */
