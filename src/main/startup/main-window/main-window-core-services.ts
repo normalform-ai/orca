@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
+import { registerClauz3ApprovalWindow } from '../../clauz3/clauz3-approval-window'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
@@ -148,6 +149,8 @@ async function installMainWindowCoreServices(
     throw new Error('Main window closed while preparing services')
   }
   automations.start()
+  // The clauz3 approval panel's IPC answers only this window's own top-level document.
+  registerClauz3ApprovalWindow(window)
   await attachMainWindowServices(
     window,
     store,
