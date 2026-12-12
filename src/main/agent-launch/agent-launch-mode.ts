@@ -20,6 +20,7 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import {
   callerChatDefaultSettings,
   clauz3LaunchModeDetail,
+  hostLaunchModeSettings,
   type SessionModeSettingsSource
 } from './agent-launch-clauz3-restriction'
 import type { StructuredAgentCreateSupportReason } from '../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
@@ -321,13 +322,7 @@ export function readAgentLaunchModeSettings(
   runtime: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
   caller?: { agent?: string; nativeChatDefault?: boolean }
 ): AgentLaunchModeSettings | null {
-  let host: AgentLaunchModeSettings | null
-  try {
-    host = runtime.requireStore().getSettings()
-  } catch (error) {
-    console.warn('[agent-launch] could not resolve chat preference', error)
-    host = null
-  }
+  const host = hostLaunchModeSettings(runtime)
   return caller?.nativeChatDefault !== undefined
     ? callerChatDefaultSettings(host, { ...caller, nativeChatDefault: caller.nativeChatDefault })
     : host

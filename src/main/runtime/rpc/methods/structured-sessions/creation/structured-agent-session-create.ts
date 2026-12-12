@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the fork's clauz3 create gate (two lines) sits on top of upstream's file at its limit; it must run before any create effect, here. */
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'

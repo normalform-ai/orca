@@ -32,3 +32,15 @@ export function callerChatDefaultSettings(
       : { nativeChatProviders: { [caller.agent]: caller.nativeChatDefault } })
   }
 }
+
+/** The host's launch settings, or null when the store can't be read (logged, as before). */
+export function hostLaunchModeSettings<S>(runtime: {
+  requireStore(): { getSettings(): S | null }
+}): S | null {
+  try {
+    return runtime.requireStore().getSettings()
+  } catch (error) {
+    console.warn('[agent-launch] could not resolve chat preference', error)
+    return null
+  }
+}
