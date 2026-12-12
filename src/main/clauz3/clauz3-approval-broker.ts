@@ -28,11 +28,15 @@ export type Clauz3SessionRegistration = {
   worktreeId: string | null
   paneKey: string | null
   agent: string
+  /** Whether a run of this session is waiting on its request now (the chat's bridge proxy
+   *  knows). Absent, every pending request counts as awaited. */
+  awaitingRun?: () => boolean
 }
 
 type Session = {
   view: Clauz3ApprovalSessionView
   client: Clauz3ApprovalServiceClient
+  awaitingRun: (() => boolean) | undefined
   registeredAt: number
   reached: boolean
 }
@@ -106,7 +110,8 @@ export class Clauz3ApprovalBroker {
         this.#fetch
       ),
       registeredAt: this.#now(),
-      reached: false
+      reached: false,
+      awaitingRun: registration.awaitingRun
     })
     return sessionId
   }
@@ -173,6 +178,9 @@ export class Clauz3ApprovalBroker {
         pending.set(record.request_id, record)
       }
     }
+    // No run waits on this session's requests (the one that submitted gave up): a decision would
+    // run nothing, so its cards show as expired until a run waits again (the agent resubmits).
+    const expired = session.awaitingRun !== undefined && !session.awaitingRun()
     for (const [cardId, card] of this.#cards) {
       if (card.sessionId !== sessionId) {
         continue
@@ -180,13 +188,17 @@ export class Clauz3ApprovalBroker {
       const record = pending.get(card.requestId)
       if (record && shownFieldsChanged(card.snapshot, record).length === 0) {
         pending.delete(card.requestId)
+        if (card.view.expired !== expired) {
+          card.view = { ...card.view, expired }
+          changed = true
+        }
         continue
       }
       // Decided, withdrawn or changed: a changed request gets a new card id below.
       this.#cards.delete(cardId)
       changed = true
     }
-    for (const [requestId, record] of pending) {
+    for (const [requestId, record] of expired ? [] : pending) {
       const view = this.#mintCard(sessionId, session.view, requestId, record)
       changed = true
       const notifyKey = `${sessionId}\0${requestId}`
@@ -241,6 +253,17 @@ export class Clauz3ApprovalBroker {
    * spent by the attempt, so a replayed or forged call cannot decide twice or decide another
    * request; a still-pending request comes back on the next poll under a new card id.
    */
+  /** Drop an expired card the person has seen; a card still awaiting a decision stays. */
+  dismiss(cardId: string): boolean {
+    const card = this.#cards.get(cardId)
+    if (!card?.view.expired) {
+      return false
+    }
+    this.#cards.delete(cardId)
+    this.#events.changed()
+    return true
+  }
+
   async decide(args: Clauz3DecideArgs): Promise<Clauz3DecideResult> {
     const card = this.#cards.get(args.cardId)
     if (!card) {
@@ -248,6 +271,13 @@ export class Clauz3ApprovalBroker {
         ok: false,
         reason: 'unknown-card',
         message: 'This approval card is out of date. It will reload.'
+      }
+    }
+    if (card.view.expired) {
+      return {
+        ok: false,
+        reason: 'expired',
+        message: 'This request expired: its run stopped waiting, so nothing would run.'
       }
     }
     const session = this.#sessions.get(card.sessionId)

@@ -198,6 +198,58 @@ describe('Clauz3ApprovalBroker', () => {
     expect(service.posts).toHaveLength(0)
   })
 
+  it('shows a card as expired while no run waits on it, and live again when one does', async () => {
+    let awaiting = true
+    broker.registerSession({
+      origin,
+      decisionToken: TOKEN,
+      worktreeId: 'wt-1',
+      paneKey: 'tab-1:00000000-0000-4000-8000-000000000001',
+      agent: 'claude',
+      awaitingRun: () => awaiting
+    })
+    service.add(request())
+    const card = await shownCard()
+    expect(card.expired).toBe(false)
+    // The run that submitted it gave up (approval_expired): nothing would run on a decision.
+    awaiting = false
+    await broker.poll()
+    const [expired] = broker.snapshot().cards
+    expect(expired).toMatchObject({ cardId: card.cardId, expired: true })
+    const result = await broker.decide({ cardId: card.cardId, decision: 'approved_once' })
+    expect(result).toMatchObject({ ok: false, reason: 'expired' })
+    expect(service.posts).toHaveLength(0)
+    // The agent resubmits the same program: a run waits again, and the card is live.
+    awaiting = true
+    await broker.poll()
+    expect(broker.snapshot().cards).toMatchObject([{ cardId: card.cardId, expired: false }])
+    awaiting = false
+    await broker.poll()
+    expect(broker.dismiss(card.cardId)).toBe(true)
+    expect(broker.snapshot().cards).toHaveLength(0)
+  })
+
+  it('never dismisses a card still waiting on a person', async () => {
+    service.add(request())
+    const card = await shownCard()
+    expect(broker.dismiss(card.cardId)).toBe(false)
+    expect(broker.snapshot().cards).toHaveLength(1)
+  })
+
+  it('shows no card for a request no run waits on when Orca first sees it', async () => {
+    broker.registerSession({
+      origin,
+      decisionToken: TOKEN,
+      worktreeId: 'wt-1',
+      paneKey: 'tab-1:00000000-0000-4000-8000-000000000001',
+      agent: 'claude',
+      awaitingRun: () => false
+    })
+    service.add(request())
+    await broker.poll()
+    expect(broker.snapshot().cards).toHaveLength(0)
+  })
+
   it('maps a 409 for a request decided between re-read and POST to decided', async () => {
     service.add(request())
     const card = await shownCard()

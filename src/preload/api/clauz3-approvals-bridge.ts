@@ -4,6 +4,7 @@ import type { PreloadApi } from '../api-types'
 export const clauz3ApprovalsApi = {
   list: () => ipcRenderer.invoke('clauz3Approvals:list'),
   decide: (args) => ipcRenderer.invoke('clauz3Approvals:decide', args),
+  dismiss: (args) => ipcRenderer.invoke('clauz3Approvals:dismiss', args),
   onChanged: (callback) => {
     const listener = (_event: unknown, snapshot: Parameters<typeof callback>[0]): void =>
       callback(snapshot)

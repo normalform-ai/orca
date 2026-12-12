@@ -156,7 +156,9 @@ export function clauz3ClaudeSessionRestrictor(
       decisionToken: session.key,
       worktreeId: workspaceId,
       paneKey: chatPaneKey(sessionId),
-      agent: 'claude'
+      agent: 'claude',
+      // A request no run of this chat still waits on would run nothing: its card shows expired.
+      awaitingRun: () => inFlight > 0
     })
     console.log(
       `[clauz3] restricted chat ${sessionId}${restriction.botId ? ` (bot ${restriction.botId})` : ''}: clauz3 session ${session.spec.sessionId}`

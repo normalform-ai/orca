@@ -94,6 +94,8 @@ export type Clauz3ApprovalCardView = {
   profileEligible: boolean
   /** An automatic rule matched but automatic approvals are paused in this conversation. */
   approvalsPaused: boolean
+  /** No run waits on the request any more (it gave up), so a decision would run nothing. */
+  expired: boolean
   /** Why the card withholds its approve buttons; empty when the whole consent surface rendered. */
   approveBlockers: string[]
   session: Clauz3ApprovalSessionView
@@ -129,7 +131,14 @@ export type Clauz3DecideResult =
   | {
       ok: false
       /** changed: the request differs from what was shown (or was already decided); reload it. */
-      reason: 'changed' | 'decided' | 'gone' | 'refused' | 'unknown-card' | 'unavailable'
+      reason:
+        | 'changed'
+        | 'decided'
+        | 'expired'
+        | 'gone'
+        | 'refused'
+        | 'unknown-card'
+        | 'unavailable'
       message: string
     }
 
@@ -324,6 +333,7 @@ export function buildClauz3ApprovalCardView(args: {
     profileError: nonEmptyString(record.profile_error),
     profileEligible: record.profile_eligible === true,
     approvalsPaused: record.approvals_paused === true,
+    expired: false,
     approveBlockers: approveBlockers(record, args.programHash),
     session: args.session
   }

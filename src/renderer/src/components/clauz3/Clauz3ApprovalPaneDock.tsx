@@ -50,6 +50,13 @@ export function Clauz3ApprovalPaneDock({
   const collapsed = collapsedState && !revealed
   const index = revealed ? revealIndex : Math.min(indexState, cards.length - 1)
   const current = cards[index]
+  const waiting = cards.filter((card) => !card.expired).length
+  // An expired card waits on no one: say so rather than count it as waiting.
+  const dockLabel = waiting
+    ? t('clauz3.approvals.waitingCount', 'Waiting for approval ({{count}})', { count: waiting })
+    : t('clauz3.approvals.expiredCount', 'Expired approval requests ({{count}})', {
+        count: cards.length
+      })
   const settle = (): void => {
     if (revealCardId) {
       consumeClauz3Reveal(revealCardId)
@@ -65,9 +72,7 @@ export function Clauz3ApprovalPaneDock({
         className="pointer-events-auto absolute top-2 right-2 z-50 flex items-center gap-1.5 rounded-md border border-status-warning-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
       >
         <ShieldAlert className="size-3.5 text-status-warning" aria-hidden="true" />
-        {t('clauz3.approvals.waitingCount', 'Waiting for approval ({{count}})', {
-          count: cards.length
-        })}
+        {dockLabel}
       </button>
     )
   }
@@ -80,9 +85,7 @@ export function Clauz3ApprovalPaneDock({
       <div className="flex items-center justify-between gap-2 rounded-md border border-status-warning-border bg-popover px-2.5 py-1 text-xs text-popover-foreground shadow-sm">
         <span className="flex items-center gap-1.5 font-medium">
           <ShieldAlert className="size-3.5 text-status-warning" aria-hidden="true" />
-          {t('clauz3.approvals.waitingCount', 'Waiting for approval ({{count}})', {
-            count: cards.length
-          })}
+          {dockLabel}
         </span>
         <span className="flex items-center gap-1">
           {cards.length > 1 ? (

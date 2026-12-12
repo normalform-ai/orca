@@ -80,13 +80,17 @@ describe('clauz3ClaudeSessionRestrictor', () => {
     beforeRun: () => Promise<string>
     aroundRun: AroundRun
     clients: [string, string][]
+    awaitingRun: () => boolean
   }> {
     let aroundRun: AroundRun | undefined
+    let awaitingRun: (() => boolean) | undefined
     const clients: [string, string][] = []
     const restrict = clauz3ClaudeSessionRestrictor({
       clauz3Command: () => '/venv/bin/clauz3',
       start: async () => session(),
-      register: () => {},
+      register: (registration) => {
+        awaitingRun = registration.awaitingRun
+      },
       startBridge: async (bridge) => {
         aroundRun = bridge.aroundRun
         return { server: SERVER, stop: vi.fn() }
@@ -110,7 +114,12 @@ describe('clauz3ClaudeSessionRestrictor', () => {
       env: {},
       options: CLAUDE_STRUCTURED_BASE_OPTIONS
     })
-    return { beforeRun: () => aroundRun!(async () => 'ran'), aroundRun: aroundRun!, clients }
+    return {
+      beforeRun: () => aroundRun!(async () => 'ran'),
+      aroundRun: aroundRun!,
+      clients,
+      awaitingRun: awaitingRun!
+    }
   }
 
   it("attests a bot turn's asker with the approver key before each run", async () => {
@@ -176,5 +185,20 @@ describe('clauz3ClaudeSessionRestrictor', () => {
       }
     })
     await expect(refused.beforeRun()).rejects.toThrow(/HTTP 404/)
+  })
+
+  it('tells the approval broker whether a run of the chat is waiting on its request', async () => {
+    const { aroundRun, awaitingRun } = await beforeRunOf({
+      botId: 'bot_1',
+      botTurnAsker: async () => ({ kind: 'owner' })
+    })
+    expect(awaitingRun()).toBe(false)
+    let finish: () => void = () => {}
+    const run = aroundRun(() => new Promise<void>((resolve) => (finish = resolve)))
+    await vi.waitFor(() => expect(awaitingRun()).toBe(true))
+    finish()
+    await run
+    // The run gave up or finished: a card left pending would run nothing.
+    expect(awaitingRun()).toBe(false)
   })
 })
