@@ -101,8 +101,11 @@ second turn ran end to end.
 
 ## Known gaps
 
-1. **The agent process still has Orca's environment** (gh tokens and connector tokens, if any).
-   It has no tool that can read them, but DESIGN.md's credential routing (P9) is not done.
+1. ~~**The agent process still has Orca's environment**~~ Done in milestone 2 (P9): the agent's
+   process gets none of Orca's or the user's credentials and, on macOS, runs under a sandbox that
+   denies Orca's profiles, sockets and the home credential folders. Inventory, boundary results and
+   what remains (Linux, terminal workers, a per-session scoped token):
+   [FINDINGS, Credential inventory](../clauz3-restricted-worker/FINDINGS.md#credential-inventory-p9-restricted-bots-milestone-2).
 2. **Slack** is not wired: `clauz3-tools-slack` needs an `orca slack` backend (C5) before a
    restricted bot can post in Slack as itself; `bot_reply` covers the thread that woke the run.
 3. **One clauz3 service per chat launch**, not per host (C4 proper). Each stops when its chat

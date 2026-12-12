@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { PreToolUseHookInput } from '@anthropic-ai/claude-agent-sdk'
+import type {
+  McpSdkServerConfigWithInstance,
+  PreToolUseHookInput
+} from '@anthropic-ai/claude-agent-sdk'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../claude/structured/launch/claude-structured-launch-resolution'
 import type { ClaudeStructuredSdkOptions } from '../claude/structured/launch/claude-structured-launch-resolution'
 import { clauz3OnlyBridgeTools, restrictClaudeOptions } from './clauz3-claude-restriction'
@@ -17,7 +20,7 @@ const SPEC: Clauz3EmbeddedSpec = {
     args: ['-P', '-m', 'clauz3.sessions.tools', '/bots/dev'],
     env: {
       CLAUZ3_APPROVAL_SERVICE: 'http://127.0.0.1:5000',
-      CLAUZ3_APPROVAL_TOKEN: 'submit'
+      CLAUZ3_APPROVAL_TOKEN: 'submission-token-0123'
     }
   },
   allowedTools: TOOLS,
@@ -53,8 +56,16 @@ const NATIVE: ClaudeStructuredSdkOptions = {
   sessionId: 'claude-session'
 }
 
+/** The in-process server Orca hands Claude in place of the stdio bridge (clauz3-bridge-proxy). */
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restrictClaudeOptions only places it.
+const BRIDGE = {
+  type: 'sdk',
+  name: 'clauz3',
+  instance: {}
+} as unknown as McpSdkServerConfigWithInstance
+
 describe('restrictClaudeOptions', () => {
-  const restricted = restrictClaudeOptions(NATIVE, SPEC)
+  const restricted = restrictClaudeOptions(NATIVE, SPEC, BRIDGE)
 
   it('leaves only the clauz3 bridge: no built-in tools, sources, plugins or other servers', () => {
     expect(restricted.tools).toEqual([])
@@ -62,10 +73,9 @@ describe('restrictClaudeOptions', () => {
     expect(restricted.settingSources).toEqual([])
     expect(restricted.strictMcpConfig).toBe(true)
     expect(Object.keys(restricted.mcpServers ?? {})).toEqual(['clauz3'])
-    expect(restricted.mcpServers?.clauz3).toEqual({
-      type: 'stdio',
-      ...SPEC.mcpServer
-    })
+    // Orca runs the bridge itself: its command and environment never reach Claude's argv.
+    expect(restricted.mcpServers?.clauz3).toBe(BRIDGE)
+    expect(JSON.stringify(restricted)).not.toContain('submission-token-0123')
     expect(restricted.permissionMode).toBe('dontAsk')
     expect(restricted.settings).toEqual(SPEC.settings)
     expect(restricted.plugins).toBeUndefined()
