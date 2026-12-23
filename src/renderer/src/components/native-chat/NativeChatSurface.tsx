@@ -30,7 +30,7 @@ export function NativeChatSurface({
   surface: NativeChatSurfaceState
   working: boolean
   children: ReactNode
-  /** Extra root classes, e.g. the size container a structured chat's worker dock measures. */
+  /** Extra root classes, e.g. `relative` for panes with a sliding sheet layer. */
   className?: string
   /** A visible chat's pane and workspace: its clauz3 approval cards dock over it, with those of
    *  its workspace's chats that are not on screen. */
@@ -65,7 +65,8 @@ export function NativeChatSurface({
             ? 'nc-l'
             : undefined,
         // Static: focus:outline-none toggles a variable on this ::selection owner, restyling the whole transcript.
-        'flex h-full min-h-0 w-full flex-col outline-none',
+        // Size containment lets descendants size against the chat pane (`cqh`) rather than the window.
+        'flex h-full min-h-0 w-full flex-col outline-none [container-type:size]',
         className
       )}
       style={appearance}

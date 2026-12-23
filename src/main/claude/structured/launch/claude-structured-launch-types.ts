@@ -59,7 +59,16 @@ export type ClaudeStructuredLaunch = {
   forkedFromKey?: string
   /** The session may only read; its permission requests are refused, never prompted. */
   readOnly?: ReadOnlySessionMode | null
+  /** Host opt-in for Claude's native `precomputeCompactionEnabled` flag; false disables it at spawn,
+   *  true enables it after startup settings unless a non-flag Claude settings source opted out. */
+  backgroundCompaction?: boolean
 }
+
+/** What a launch says about how its agent's connection opens. */
+export type ClaudeChatConnectionGrants = Pick<
+  ClaudeStructuredLaunch,
+  'appBoundGrants' | 'restricted'
+> & { options?: { persistSession?: boolean } }
 
 export type ClaudeStructuredInvocation = {
   command: string
