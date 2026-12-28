@@ -96,9 +96,3 @@ export function useShownClauz3ChatPane(paneKey: string): void {
 export function useShownClauz3ChatPanes(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, () => shownChatPaneKeys)
 }
-
-/** Test and fixture seam: show these cards without a main process. */
-export function setClauz3ApprovalCardsForFixture(next: Clauz3ApprovalCardView[]): void {
-  started = true
-  apply({ cards: next })
-}

@@ -190,7 +190,6 @@ structured-agent-session-rpc-client.test-fixture.ts sendParams
 structured-agent-session-usage-limit-account-scope.ts attributionBinding
 structured-attention-original-delivery.test-fixture.ts captureOriginalDeliveryRetirement
 structured-mail-source.ts StructuredMailSourceInput
-structured-session-child-env.ts sealStructuredSessionChild
 task-folder-materializer.ts attachTaskFolderMember
 task-folder-materializer.ts detachTaskFolderMember
 teammate-own-tab-list.ts OWN_LIST_ANSWERED

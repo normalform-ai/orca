@@ -6,6 +6,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { clauz3BotPolicy } from '../../shared/clauz3/clauz3-bot-policy'
 
@@ -30,10 +31,6 @@ async function writePrivateFile(path: string, text: string): Promise<void> {
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`
   await writeFile(temporary, text, { mode: 0o600 })
   await rename(temporary, path)
-}
-
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 export class Clauz3BotSettingsStore {
@@ -80,7 +77,7 @@ export class Clauz3BotSettingsStore {
 
   async #read(): Promise<SettingsFile> {
     const text = await readFile(this.settingsPath, 'utf8').catch((error: unknown) => {
-      if (isMissing(error)) {
+      if (isFileMissing(error)) {
         return null
       }
       throw error
