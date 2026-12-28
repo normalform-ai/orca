@@ -22,8 +22,8 @@ function personVia(person: BotRequestPerson): string {
 }
 
 /**
- * The turn's asker, or null when Orca can't attest one (an unknown asker, or a paired device it
- * can't place): clauz3 then shows the request as not attested and no asker-scoped rule applies.
+ * The turn's asker, or null when Orca can't attest one (an unknown asker, a paired device it can't
+ * place, or a message an agent's CLI sent): clauz3 then shows the request as not attested and no asker-scoped rule applies.
  */
 export function clauz3AskerOfTurn(
   turn: Pick<
@@ -32,12 +32,13 @@ export function clauz3AskerOfTurn(
     | 'askedBy'
     | 'typedByOwner'
     | 'typedByAnother'
+    | 'sentByAgentCli'
     | 'automationRun'
     | 'actingOnRequestId'
     | 'triggeredBy'
   >
 ): Clauz3Asker | null {
-  if (turn.typedByAnother) {
+  if (turn.typedByAnother || turn.sentByAgentCli) {
     return null
   }
   if (turn.automationRun) {

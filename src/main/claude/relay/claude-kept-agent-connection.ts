@@ -121,14 +121,38 @@ export function claudeChatConnectionOpener(
     traceRelayFallback('its session is ephemeral')
   }
   const appBound = appBoundGrants || ephemeral ? (true as const) : undefined
-  return async (launch, handlers) =>
+  return async (launch, handlers) => {
+    if (restricted) {
+      await endKeptUnrestrictedAgent(chatKey, launch)
+    }
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
-    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
-    (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
+    const kept = restricted
+      ? null
+      : await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)
+    if (kept) {
+      return kept
+    }
+    return (
+      open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection
+    )(
       // A restricted clauz3 session's agent spawns restricted (clauz3-claude-restricted-part).
       { ...launch, ...(restricted && { restricted }), ...(!appBound && { relayChatKey: chatKey }) },
       handlers
     )
+  }
+}
+
+/** A restricted agent never moves to the daemon, so one kept there is unrestricted. */
+async function endKeptUnrestrictedAgent(
+  chatKey: string,
+  launch: ClaudeStreamJsonLaunch
+): Promise<void> {
+  const kept = await openKeptClaudeAgentConnection(chatKey, launch)
+  if (kept && !(await kept.close())) {
+    throw new Error(
+      "This chat's unrestricted agent is still running, so its restricted clauz3 session was refused. Try again."
+    )
+  }
 }
 
 /** Lines the SDK consumes itself and never yields as messages. */

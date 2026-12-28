@@ -146,13 +146,13 @@ its kind, the signed receipt binds it, and the card shows **Asked by …**.
 The asker comes from Orca's own record of whom the bot's running turn acts for (`readBotTurn`), never
 from the model. The least trusted kind wins:
 
-| The turn                                              | Attested asker                                                               |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------- |
-| The owner typed it, or it acts only for the owner     | `owner`                                                                      |
-| A member (Slack, Linear, GitHub, a shared teammate)   | `member`, with their names and where, e.g. `Dana (member) via Slack channel` |
-| An automation's run (even one acting for the owner)   | `automation`, via its event                                                  |
-| Another bot's request                                 | `bot`                                                                        |
-| An unknown asker, or a paired device Orca can't place | none: the card says **Asker not attested** and no asker rule applies         |
+| The turn                                                                          | Attested asker                                                               |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| The owner typed it, or it acts only for the owner                                 | `owner`                                                                      |
+| A member (Slack, Linear, GitHub, a shared teammate)                               | `member`, with their names and where, e.g. `Dana (member) via Slack channel` |
+| An automation's run (even one acting for the owner)                               | `automation`, via its event                                                  |
+| Another bot's request                                                             | `bot`                                                                        |
+| An unknown asker, a paired device Orca can't place, or an agent's own CLI message | none: the card says **Asker not attested** and no asker rule applies         |
 
 The asker is service-wide in clauz3, so Orca clears it when the chat's last run in flight returns: a
 submission that arrives later is unattested, never stamped with whoever asks next. A run whose asker Orca can't read, or that the service refuses (a clauz3 without `/api/asker`), fails

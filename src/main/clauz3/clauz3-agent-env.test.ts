@@ -49,6 +49,7 @@ const HOST_ENV = {
   DB_PASSWORD: 'pw',
   CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent.sock',
   CLAUDE_CODE_MESSAGING_TOKEN: 'parent',
+  CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS: '1',
   // Seen on this machine: secrets whose names fit no credential pattern but `PAT`.
   PERSONAL_GH_PAT: 'ghp_personal',
   // An unknown name is dropped too: the agent's env is an allow-list.
