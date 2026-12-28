@@ -208,6 +208,7 @@
 2 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/claude/transcripts/claude-transcript-catch-up.ts
 1 src/main/claude/transcripts/claude-transcript-recovery.ts
+1 src/main/clauz3/clauz3-bot-turn-read.ts # once per run a restricted bot submits: the acting-turn read Orca's own bot verbs make
 1 src/main/clauz3/clauz3-launch-handoff.ts # once per restricted clauz3 launch: O_NONBLOCK opens of a just-made FIFO return at once; the fd must go to net.Socket, which a FileHandle cannot hand over
 10 src/main/cli/appimage/appimage-copy-pre-extraction.ts # one-shot AppImage pre-extraction opens O_NOFOLLOW descriptor before extracting (#17321)
 4 src/main/cli/appimage/appimage-extract-runner.ts # one-shot AppImage extraction runner split out of appimage-extracted-root.ts (whose row shrank by 14, #17321)
