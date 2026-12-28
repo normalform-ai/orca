@@ -12,7 +12,7 @@ import {
   CLAUZ3_BOT_LIBRARIES
 } from '../../shared/clauz3/clauz3-bot-policy'
 import type { Clauz3BotSessionView } from '../../shared/clauz3/clauz3-bot-session-view'
-import { botHomeFolder } from '../bots/bot-home'
+import { botHomeFolder } from '../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { isOwnerFrame } from './clauz3-approval-window'
 import { Clauz3BotSettingsStore } from './clauz3-bot-settings'

@@ -3,7 +3,7 @@
 // under the new mode, at its next message. Without this, turning restriction on would leave every
 // chat already running unrestricted.
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 export type BotChatStopHost = Pick<StructuredAgentSessionHost, 'loadedSessionIds' | 'close'> & {

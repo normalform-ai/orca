@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotRequestAsker, BotRequestPerson } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker, BotRequestPerson } from '../../shared/bots/access/bot-acts-for'
 import { clauz3AskerOfTurn } from './clauz3-turn-asker'
 
 const dana: BotRequestPerson = {

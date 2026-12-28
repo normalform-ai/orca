@@ -2,9 +2,9 @@
 // acts for (bot-request-asker): never the model's say-so. The kind is the least trusted one the turn
 // can claim, so an owner-only clauz3 policy rule never auto-approves work someone else asked for.
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
-import { distinctAskers, type BotRequestPerson } from '../../shared/bots/bot-acts-for'
+import { distinctAskers, type BotRequestPerson } from '../../shared/bots/access/bot-acts-for'
 import { clauz3AskerText, type Clauz3Asker } from '../../shared/clauz3/clauz3-asker'
-import { turnActsForOwner, type BotActingTurn } from '../bots/bot-request-asker'
+import { turnActsForOwner, type BotActingTurn } from '../bots/access/bot-request-asker'
 
 const PLACE_NAMES: Record<NonNullable<BotRequestPerson['placeKind']>, string> = {
   direct_message: 'DM',
