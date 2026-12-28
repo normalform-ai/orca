@@ -27,6 +27,7 @@ import { readTestHostJournal } from '../../native-chat/agent-session-journal/cha
 import { withTestAgentSessionDatabase } from '../agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { RpcDispatcher } from '../rpc/dispatcher'
+import { LOCAL_CLI_RPC_CALLER } from '../rpc/callers/rpc-caller-identity'
 import type { RpcResponse } from '../rpc/core'
 import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-stream-options'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
@@ -198,6 +199,22 @@ it('mints the chat its own operation ID and saves it before the chat is called',
     })
   )
   expect(refused).toMatchObject({ ok: false, refusal: { code: 'agent_session_operation_invalid' } })
+})
+
+it("stamps the message as an agent's, so a bot's turn never takes it for its owner's", async () => {
+  const { dispatch, rig: current } = await start()
+  receiptOf(
+    await dispatch(
+      'agent.send',
+      { id: ADDRESS, text: 'hello' },
+      { orchestrationRequestId: REQUEST_A },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+  )
+  const { items } = await readTestHostJournal(current.host, CHAT)
+  expect(items.map(({ body }) => body)).toContainEqual(
+    expect.objectContaining({ kind: 'message', role: 'user', typedBy: { by: 'agent' } })
+  )
 })
 
 it('two same-text sends behind a live turn each end with their own turn', async () => {

@@ -15,6 +15,7 @@ import {
   isBareStructuredAgentSessionCompactCommand
 } from '../../../shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { typedByOf } from '../rpc/callers/rpc-caller-typed-by'
 import type { RpcContext } from '../rpc/core'
 import {
   requireInstalledStructuredHost,
@@ -63,6 +64,8 @@ export async function sendToAgentConversation(
     checkpoint(target)
   }
   ctx.markMutationEffectPossible?.()
+  // Whom a restricted bot's turn acts for reads this stamp: an agent's CLI is never the owner.
+  const typedBy = typedByOf(ctx)
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host,
@@ -70,7 +73,7 @@ export async function sendToAgentConversation(
     callerKey: agentSendCallerKey(mutation.callerFingerprint),
     admissionOnly: true,
     turn: {
-      body,
+      body: typedBy ? { ...body, typedBy } : body,
       operationId: target.chat.operationId,
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
