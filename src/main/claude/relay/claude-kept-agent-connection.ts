@@ -21,9 +21,14 @@ import { withLostProviderOutcome } from '../../provider-process/provider-process
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
-import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
+import {
+  claudeKeptLaunchOutgrown,
+  claudeKeptLaunchSparesTasks,
+  feedClaudeKeptModeLines
+} from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
-import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
+import { relayWriteNeverReachedAgent } from './claude-relay-write-failure'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
@@ -38,6 +43,8 @@ export type ClaudeKeptAgentRelay = {
   confirmedMode: string | null | undefined
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
+  /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
+  sparesTasks: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
   launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
 }
@@ -77,10 +84,6 @@ function isKeptConnection(
   return 'kept' in connection
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** The kept agent's answer to the first app's `initialize`. */
 function keptInitialization(line: string | null): unknown {
   if (line === null) {
@@ -88,7 +91,8 @@ function keptInitialization(line: string | null): unknown {
   }
   try {
     const message: unknown = JSON.parse(line)
-    const response = isRecord(message) && isRecord(message.response) ? message.response : null
+    const response =
+      isPlainRecord(message) && isPlainRecord(message.response) ? message.response : null
     return response && 'response' in response ? response.response : {}
   } catch {
     return {}
@@ -117,24 +121,38 @@ export function claudeChatConnectionOpener(
     traceRelayFallback('its session is ephemeral')
   }
   const appBound = appBoundGrants || ephemeral ? (true as const) : undefined
-  return async (launch, handlers) =>
+  return async (launch, handlers) => {
+    if (restricted) {
+      await endKeptUnrestrictedAgent(chatKey, launch)
+    }
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
-    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
-    (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
+    const kept = restricted
+      ? null
+      : await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)
+    if (kept) {
+      return kept
+    }
+    return (
+      open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection
+    )(
       // A restricted clauz3 session's agent spawns restricted (clauz3-claude-restricted-part).
       { ...launch, ...(restricted && { restricted }), ...(!appBound && { relayChatKey: chatKey }) },
       handlers
     )
+  }
 }
 
-/** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
-function relayWriteNeverReachedAgent(error: Error): boolean {
-  return (
-    ('code' in error && error.code === 'EPIPE') ||
-    !(error instanceof DaemonProtocolError) ||
-    // The daemon refused before writing: the relay is gone or no longer this app's.
-    /^Relay not (found|attached to this client)$/.test(error.message)
-  )
+/** A restricted agent never moves to the daemon, so one kept there is unrestricted. */
+async function endKeptUnrestrictedAgent(
+  chatKey: string,
+  launch: ClaudeStreamJsonLaunch
+): Promise<void> {
+  const kept = await openKeptClaudeAgentConnection(chatKey, launch)
+  if (kept && !(await kept.close())) {
+    throw new Error(
+      "This chat's unrestricted agent is still running, so its restricted clauz3 session was refused. Try again."
+    )
+  }
 }
 
 /** Lines the SDK consumes itself and never yields as messages. */
@@ -215,7 +233,7 @@ export async function openKeptClaudeAgentConnection(
     } catch {
       return
     }
-    if (!isRecord(message) || responder.observe(message) || keptQuery.observe(message)) {
+    if (!isPlainRecord(message) || responder.observe(message) || keptQuery.observe(message)) {
       return
     }
     if (typeof message.type === 'string' && TRANSPORT_TYPES.has(message.type)) {
@@ -304,6 +322,7 @@ export async function openKeptClaudeAgentConnection(
       releaseOutput: () => child.releaseOutput(),
       taskIds: claudeRelayAttachTaskIds(child.attachResult),
       workCarried: child.attachResult?.openWork !== undefined,
+      sparesTasks: claudeKeptLaunchSparesTasks(child),
       ...mode,
       launchOutgrown
     },

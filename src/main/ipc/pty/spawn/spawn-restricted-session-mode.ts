@@ -16,6 +16,7 @@ import {
   type RestrictedAgentShim
 } from '../../../clauz3/clauz3-agent-shim'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -81,9 +82,10 @@ export async function applyRestrictedSessionMode<Args extends AgentSpawnArgs>(
   const { command } = args
   const shell = platform === 'win32' ? 'powershell' : 'posix'
   // A spawn that names no agent (`terminal create --command claude`, a restore that lost its
-  // agent) still starts Claude when its command does.
+  // agent) still starts Claude when its command, or the one waiting on its setup script, does.
+  const started = resolveSetupAgentSequenceLaunchCommand(args.env ?? {}, command)
   const launchAgent =
-    args.launchAgent ?? (command ? restrictedAgentOfCommand(command, shell) : undefined)
+    args.launchAgent ?? (started ? restrictedAgentOfCommand(started, shell) : undefined)
   if (
     !launchAgent ||
     !command ||

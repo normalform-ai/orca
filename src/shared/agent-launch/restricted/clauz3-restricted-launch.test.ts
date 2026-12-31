@@ -177,6 +177,18 @@ describe('applyRestrictedSessionMode', () => {
         deps
       )
     ).rejects.toThrow(/refused/)
+    // A launch that waits for the setup script carries its agent's command in its env.
+    await expect(
+      applyRestrictedSessionMode(
+        {
+          command: `bash -c 'eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'`,
+          env: { ORCA_SEQUENCED_STARTUP_COMMAND: 'claude -- task' }
+        },
+        restricted,
+        'darwin',
+        deps
+      )
+    ).rejects.toThrow(/refused/)
     expect(registered).toHaveLength(0)
   })
 })

@@ -169,11 +169,3 @@ export function clauz3ClaudeSessionRestrictor(
     }
   }
 }
-
-/** Stop every embedded session (app quit). Each also stops when Orca exits and its stdin closes. */
-export function stopClauz3ClaudeSessions(): void {
-  for (const session of running.values()) {
-    session.stop()
-  }
-  running.clear()
-}

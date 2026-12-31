@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotRequestAsker, BotRequestPerson } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker, BotRequestPerson } from '../../shared/bots/access/bot-acts-for'
 import { clauz3AskerOfTurn } from './clauz3-turn-asker'
 
 const dana: BotRequestPerson = {
@@ -54,6 +54,7 @@ describe('clauz3AskerOfTurn', () => {
     ['an unknown asker', turn([{ kind: 'unknown' }])],
     ['a member beside an unknown asker', turn([dana, { kind: 'unknown' }])],
     ['a paired device Orca cannot place', turn([{ kind: 'owner' }], { typedByAnother: true })],
+    ['a message an agent’s CLI sent', turn([{ kind: 'owner' }], { sentByAgentCli: true })],
     ['no record at all', turn([])]
   ])('attests nobody for %s', (_label, input) => {
     expect(clauz3AskerOfTurn(input)).toBeNull()

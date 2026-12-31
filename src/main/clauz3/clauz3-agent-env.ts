@@ -51,7 +51,9 @@ const STRIPPED_NAMES = [
   // Orca's own Claude plugin folders (status hooks, agent view): not for a restricted agent.
   'CLAUDE_CODE_PLUGIN_DIRS',
   // A parent Claude Code's own messaging channel, when Orca runs under one.
-  'CLAUDE_CODE_MESSAGING_SOCKET'
+  'CLAUDE_CODE_MESSAGING_SOCKET',
+  // Lifts Claude's last permission checks.
+  'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
 ]
 
 /** A name with a credential-shaped part: `SLACK_BOT_TOKEN`, `OPENAI_API_KEY`, `PERSONAL_GH_PAT`. */

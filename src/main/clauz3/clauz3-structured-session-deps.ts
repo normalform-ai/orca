@@ -2,12 +2,12 @@
 // restrictor, both reading this host's settings, its bots and the fork's per-bot store.
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionModeSettings } from '../../shared/agent-launch/restricted/clauz3-restricted-launch'
-import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { createBotLookupIndex } from '../../shared/bots/core/bot-lookup-index'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { Clauz3BotSettingsStore } from './clauz3-bot-settings'
 import { clauz3ClaudeSessionRestrictor } from './clauz3-claude-session'
 import { clauz3SessionBefore } from './clauz3-session-before'
-import type { BotActingTurn } from '../bots/bot-request-asker'
+import type { BotActingTurn } from '../bots/access/bot-request-asker'
 import { clauz3AskerOfTurn } from './clauz3-turn-asker'
 
 export function clauz3StructuredSessionDeps(input: {
